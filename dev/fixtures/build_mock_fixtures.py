@@ -9,6 +9,9 @@ Writes, into dev/mock-io/, what the two EarthRanger tasks would load:
   built with that task's own row builder, so the columns are the real ones.
 - get-events.example-return.parquet: livestock block movement reports (get_events), with the columns
   get_events returns for the workflow's event_columns.
+- create-ee-raster-series.example-return.json: the vegetation imagery for the animated map
+  (create_ee_raster_series, "Vegetation (NDVI, MODIS 16-day)"): an NDVI-like field that greens up with
+  the long rains and browns off in each block while a herd grazes it, recovering as it rests.
 
 The workflow loads events twice, once for block movements and once for cattle counts, and a mock run
 gives both the same file. So every report here is a movement that also carries the herd's head count
@@ -31,20 +34,26 @@ per zone, from mid-February to late June 2026:
   block that isn't where the herd was.
 
 About one move in eight takes two neighbouring blocks at once. The last move in each zone is still
-open at the end. Everything is generated (seeded, so a re-run writes the same files): no EarthRanger
-data. dev/pytest-cli.sh points both tasks at these files for every mock_io case. Re-run this script
-rather than editing the files.
+open at the end. Everything is generated (seeded, so a re-run writes the same files): no EarthRanger or
+Earth Engine data. dev/pytest-cli.sh points the three tasks at these files for every mock_io case.
+Re-run this script rather than editing the files.
 """
 
 from __future__ import annotations
 
+import base64
+import io
+import json
+import math
 import random
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import geopandas as gpd
+import numpy as np
 from ecoscope_workflows_ext_distance_sample_counts.tasks.io._features import _features_to_gdf
+from PIL import Image, ImageDraw
 from shapely.geometry import Point, box, mapping
 
 OUT = Path(__file__).resolve().parent.parent / "mock-io"
@@ -57,6 +66,9 @@ ORIGIN = (35.60, -1.42)  # longitude, latitude of the south-west corner
 COLUMN_WIDTHS = [0.010, 0.013, 0.016]  # degrees; blocks get bigger from west to east
 ROW_HEIGHT = 0.014
 ZONE_GAP = 0.004
+NDVI_PALETTE = ["#A0522D", "#C4A882", "#D4CC6A", "#8FBC6B", "#5A8C4A", "#2E5E2E"]  # the NDVI preset's
+LO, HI = 0.1, 0.8  # colour range of the vegetation frames, as NDVI
+FRAME_PX = 256  # width of each vegetation frame
 
 ZONES = [
     # name, field key, block prefix, head count, (shortest, longest) stay in days
@@ -146,9 +158,11 @@ def _report(rng, serial, when, zone, key, frm, to, count, blocks):
     }
 
 
-def build_events(all_blocks: dict[str, dict]) -> gpd.GeoDataFrame:
+def build_events(all_blocks: dict[str, dict]) -> tuple[gpd.GeoDataFrame, list[tuple]]:
+    """The movement reports, and the stays behind them: (block, start, end, head count) for each block a
+    herd was in, which the vegetation fixture uses."""
     rng = random.Random(SEED)
-    rows = []
+    rows, stays = [], []
     serial = 1000
     for zone, key, prefix, herd, (shortest, longest) in ZONES:
         blocks = all_blocks[zone]
@@ -177,24 +191,123 @@ def build_events(all_blocks: dict[str, dict]) -> gpd.GeoDataFrame:
                 serial += 1
                 rows.append(_report(rng, serial, when + timedelta(minutes=40), zone, key, frm, to, count, blocks))
             stay = timedelta(days=rng.randint(shortest, longest), hours=rng.randint(-2, 3))
+            stays += [(b, when, when + stay, count) for b in to]
             for b in current:
                 last_used[b] = when
             current = to
             when += stay
     events = gpd.GeoDataFrame(rows, geometry="geometry", crs=4326)
-    return events.sort_values("time").reset_index(drop=True)
+    return events.sort_values("time").reset_index(drop=True), stays
+
+
+def _mercator_y(lat):
+    s = math.sin(math.radians(lat))
+    return 0.5 - math.log((1 + s) / (1 - s)) / (4 * math.pi)
+
+
+def _palette(values):
+    """values in [0, 1] -> RGB, linearly between the palette's colours (as Earth Engine colours them)."""
+    rgb = np.array([[int(c[i : i + 2], 16) for i in (1, 3, 5)] for c in NDVI_PALETTE], dtype=float)
+    pos = np.clip(values, 0, 1) * (len(rgb) - 1)
+    lo = np.floor(pos).astype(int)
+    hi = np.minimum(lo + 1, len(rgb) - 1)
+    t = (pos - lo)[..., None]
+    return rgb[lo] * (1 - t) + rgb[hi] * t
+
+
+def _png_uri(rgba) -> str:
+    buf = io.BytesIO()
+    Image.fromarray(rgba, "RGBA").save(buf, format="PNG", optimize=True)
+    return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
+
+
+def build_vegetation(features: gpd.GeoDataFrame, all_blocks: dict[str, dict], stays: list[tuple]) -> dict:
+    """What create_ee_raster_series makes for "Vegetation (NDVI, MODIS 16-day)": one frame per 16 days from
+    February to June, coloured with the preset's palette and transparent outside the zones, with its legend.
+
+    An NDVI-like field: dry-season brown greening up with the long rains (April and May), a little texture,
+    and in each block a drop while a herd grazes it (deeper the more cattle and the longer the stay) that
+    recovers over the next 40 days of rest. So the blocks being grazed brown off and rested ones green up.
+    """
+    rng = np.random.default_rng(SEED)
+    west, south, east, north = (float(v) for v in features.total_bounds)
+    span_x, span_y = east - west, abs(_mercator_y(south) - _mercator_y(north)) * 360
+    w, h = FRAME_PX, max(1, round(FRAME_PX * span_y / span_x))
+    xs = west + (np.arange(w) + 0.5) / w * (east - west)
+    ys_merc = _mercator_y(north) + (np.arange(h) + 0.5) / h * (_mercator_y(south) - _mercator_y(north))
+    ys = np.degrees(np.arctan(np.sinh(np.pi * (1 - 2 * ys_merc))))
+    lon, lat = np.meshgrid(xs, ys)
+
+    def to_px(x, y):
+        return (
+            (x - west) / (east - west) * w,
+            (_mercator_y(y) - _mercator_y(north)) / (_mercator_y(south) - _mercator_y(north)) * h,
+        )
+
+    def mask(geom) -> np.ndarray:
+        img = Image.new("L", (w, h), 0)
+        ImageDraw.Draw(img).polygon([to_px(x, y) for x, y in geom.exterior.coords], fill=255)
+        return np.asarray(img) > 0
+
+    blocks = {name: geom for zone in all_blocks.values() for name, geom in zone.items()}
+    block_masks = {name: mask(geom) for name, geom in blocks.items()}
+    inside = np.any(np.stack([mask(g) for g in features.geometry]), axis=0)
+    texture = rng.normal(0, 0.02, size=lon.shape) + 0.04 * np.sin(lon * 900) * np.cos(lat * 700)
+
+    frames = []
+    start = datetime(2026, 2, 1, tzinfo=timezone.utc)
+    while start < datetime(2026, 7, 1, tzinfo=timezone.utc):
+        end = start + timedelta(days=16)
+        mid = start + timedelta(days=8)
+        # Long rains: green-up from late March, peaking in early May.
+        days = (mid - datetime(2026, 5, 5, tzinfo=timezone.utc)).days
+        ndvi = 0.30 + 0.30 * math.exp(-((days / 30) ** 2)) + texture
+        for name, m in block_masks.items():
+            drop = 0.0
+            for block, s, e, count in stays:
+                if block != name or s > mid:
+                    continue
+                grazed = (min(e, mid) - s).days
+                rested = max((mid - e).days, 0)
+                drop += min(0.25, count / 900 * grazed / 10) * max(0.0, 1 - rested / 40)
+            ndvi = np.where(m, ndvi - min(drop, 0.3), ndvi)
+        rgb = _palette((np.clip(ndvi, LO, HI) - LO) / (HI - LO))
+        rgba = np.dstack([rgb.astype(np.uint8), np.where(inside, 255, 0).astype(np.uint8)])
+        frames.append({"image": _png_uri(rgba), "start": start.isoformat(), "end": end.isoformat()})
+        start = end
+
+    marks = [LO + (HI - LO) * i / 4 for i in range(5)]
+    legend_rgb = _palette(np.array([(m - LO) / (HI - LO) for m in marks]))
+    legend = {
+        "title": "NDVI (synthetic)",
+        "values": [
+            {"label": f"{m:.2f}", "color": "#" + "".join(f"{int(round(c)):02x}" for c in rgb)}
+            for m, rgb in zip(marks, legend_rgb)
+        ],
+    }
+    return {
+        "frames": frames,
+        "bounds": [west, south, east, north],
+        "opacity": 0.8,
+        "cross_fade": 0.3,
+        "drape": True,
+        "legend": legend,
+    }
 
 
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     features, all_blocks = build_features()
-    events = build_events(all_blocks)
+    events, stays = build_events(all_blocks)
+    vegetation = build_vegetation(features, all_blocks, stays)
     features.to_parquet(OUT / "get-features-by-type.example-return.parquet")
     events.to_parquet(OUT / "get-events.example-return.parquet")
+    (OUT / "create-ee-raster-series.example-return.json").write_text(json.dumps(vegetation) + "\n")
     print(f"{len(features)} features ({(features['feature_type'] == 'Grazing blocks').sum()} blocks)")
     print(f"{len(events)} movement reports, {events['time'].min()} to {events['time'].max()}")
     for zone, group in events.groupby(events["event_details"].map(lambda d: d["communityzone"])):
         print(f"  {zone}: {len(group)} reports")
+    print(f"{len(vegetation['frames'])} vegetation frames over {[round(v, 3) for v in vegetation['bounds']]}")
 
 
 if __name__ == "__main__":

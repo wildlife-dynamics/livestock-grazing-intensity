@@ -4,8 +4,10 @@
 # duplicate report, a FROM block that doesn't match and a move to a block with no feature, so the
 # data check has something to show. The movement and cattle count steps read the same reports (each
 # movement carries the herd's head count), and the feature types asked for don't change what is
-# loaded; the cases check that the form's settings are accepted and drive the stays, cards, charts,
-# maps, tables and dashboard. Mock runs never connect, so the connection name is a placeholder.
+# loaded. The Vegetation over Time map's imagery is a synthetic NDVI-like series that browns off in
+# the blocks being grazed and recovers as they rest. The cases check that the form's settings are
+# accepted and drive the stays, cards, charts, maps, the two animated maps, the tables and the
+# dashboard. Mock runs never connect, so the connection names are placeholders.
 # These are the cases CI runs (dev/pytest-cli.sh --mock-only).
 base:
   name: Form defaults, April to June
@@ -34,6 +36,29 @@ base:
       - Grazing Zone
     rest_target:
       rest_target_days: 60
+    gee_connection:
+      data_source:
+        name: Example Earth Engine
+    ee_raster_series:
+      dataset: Vegetation (NDVI, MODIS 16-day)
+    terrain_exaggeration:
+      exaggeration: 1.0
+    terrain_layer:
+      texture: https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}
+      labels: false
+    animation_view_state:
+      pitch: 45
+      bearing: 0
+    animation_controls:
+      time_position: top-right
+      position: bottom
+      show_camera: true
+    animation_timeline:
+      duration: 30.0
+    video_camera:
+      camera_settings:
+        type_: settings
+        settings: '{"type_": "fixed"}'
 one-month-short-rest:
   name: One month, 30-day rest target
   description: >-
@@ -61,6 +86,29 @@ one-month-short-rest:
       - Grazing Zone
     rest_target:
       rest_target_days: 30
+    gee_connection:
+      data_source:
+        name: Example Earth Engine
+    ee_raster_series:
+      dataset: Vegetation (NDVI, MODIS 16-day)
+    terrain_exaggeration:
+      exaggeration: 1.0
+    terrain_layer:
+      texture: https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}
+      labels: false
+    animation_view_state:
+      pitch: 0
+      bearing: 0
+    animation_controls:
+      time_position: top-right
+      position: top
+      show_camera: true
+    animation_timeline:
+      duration: 15.0
+    video_camera:
+      camera_settings:
+        type_: settings
+        settings: '{"type_": "fixed"}'
 ends-before-latest-moves:
   name: Range ending before the latest moves
   description: >-
@@ -88,3 +136,26 @@ ends-before-latest-moves:
       - Grazing Zone
     rest_target:
       rest_target_days: 60
+    gee_connection:
+      data_source:
+        name: Example Earth Engine
+    ee_raster_series:
+      dataset: Vegetation (NDVI, MODIS 16-day)
+    terrain_exaggeration:
+      exaggeration: 1.0
+    terrain_layer:
+      texture: https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}
+      labels: false
+    animation_view_state:
+      pitch: 45
+      bearing: 0
+    animation_controls:
+      time_position: top-right
+      position: bottom
+      show_camera: true
+    animation_timeline:
+      duration: 30.0
+    video_camera:
+      camera_settings:
+        type_: settings
+        settings: '{"type_": "fixed"}'

@@ -14,6 +14,7 @@ from ecoscope.platform.tasks.config import set_workflow_details as set_workflow_
 from ecoscope.platform.tasks.filter import set_time_range as set_time_range
 from ecoscope.platform.tasks.groupby import set_groupers as set_groupers
 from ecoscope.platform.tasks.io import set_er_connection as set_er_connection
+from ecoscope.platform.tasks.io import set_gee_connection as set_gee_connection
 from ecoscope.platform.tasks.results import set_base_maps as set_base_maps
 from ecoscope.platform.tasks.skip import (
     any_dependency_skipped as any_dependency_skipped,
@@ -58,7 +59,6 @@ from ecoscope.platform.tasks.results import (
 )
 from ecoscope.platform.tasks.results import draw_map as draw_map
 from ecoscope.platform.tasks.results import draw_table as draw_table
-from ecoscope.platform.tasks.results import gather_dashboard as gather_dashboard
 from ecoscope.platform.tasks.results import merge_widget_views as merge_widget_views
 from ecoscope.platform.tasks.skip import (
     all_keyed_iterables_are_skips as all_keyed_iterables_are_skips,
@@ -73,6 +73,10 @@ from ecoscope.platform.tasks.transformation import (
 from ecoscope.platform.tasks.transformation import map_columns as map_columns
 from ecoscope.platform.tasks.transformation import (
     normalize_json_column as normalize_json_column,
+)
+from ecoscope_workflows_ext_custom.tasks.animate import animate_layer as animate_layer
+from ecoscope_workflows_ext_custom.tasks.animate import (
+    create_time_window_animation as create_time_window_animation,
 )
 from ecoscope_workflows_ext_custom.tasks.results import (
     combine_map_layers_pydeck as combine_map_layers_pydeck,
@@ -105,8 +109,14 @@ from ecoscope_workflows_ext_distance_sample_counts.tasks.results import (
 from ecoscope_workflows_ext_distance_sample_counts.tasks.results import (
     style_grazing_blocks_for_map as style_grazing_blocks_for_map,
 )
+from ecoscope_workflows_ext_distance_sample_counts.tasks.results import (
+    style_grazing_days_for_map as style_grazing_days_for_map,
+)
 from ecoscope_workflows_ext_distance_sample_counts.tasks.transformation import (
     build_grazing_data_check as build_grazing_data_check,
+)
+from ecoscope_workflows_ext_distance_sample_counts.tasks.transformation import (
+    build_grazing_days as build_grazing_days,
 )
 from ecoscope_workflows_ext_distance_sample_counts.tasks.transformation import (
     build_grazing_metrics as build_grazing_metrics,
@@ -119,6 +129,33 @@ from ecoscope_workflows_ext_distance_sample_counts.tasks.transformation import (
 )
 from ecoscope_workflows_ext_distance_sample_counts.tasks.transformation import (
     summarize_grazing_by_month as summarize_grazing_by_month,
+)
+
+create_ee_raster_series = create_func_magicmock(  # 🧪
+    anchor="ecoscope_workflows_ext_custom.tasks.animate",  # 🧪
+    func_name="create_ee_raster_series",  # 🧪
+)  # 🧪
+from ecoscope.platform.tasks.results import (
+    create_files_single_view as create_files_single_view,
+)
+from ecoscope.platform.tasks.results import gather_dashboard as gather_dashboard
+from ecoscope_workflows_ext_custom.tasks.animate import (
+    create_elevation_decoder as create_elevation_decoder,
+)
+from ecoscope_workflows_ext_custom.tasks.animate import (
+    create_playback_controls as create_playback_controls,
+)
+from ecoscope_workflows_ext_custom.tasks.animate import (
+    create_terrain_layer as create_terrain_layer,
+)
+from ecoscope_workflows_ext_custom.tasks.animate import (
+    create_timeline_animation as create_timeline_animation,
+)
+from ecoscope_workflows_ext_custom.tasks.animate import (
+    draw_animated_map as draw_animated_map,
+)
+from ecoscope_workflows_ext_custom.tasks.animate import (
+    set_video_camera as set_video_camera,
 )
 
 
@@ -159,6 +196,23 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
             unpack_depth=1,
         )
         .partial(**(params.get("er_connection") or {}))
+        .call()
+    )
+
+    gee_connection = (
+        task(set_gee_connection)
+        .validate()
+        .set_task_instance_id("gee_connection")
+        .handle_errors()
+        .with_tracing()
+        .skipif(
+            conditions=[
+                any_is_empty_df,
+                any_dependency_skipped,
+            ],
+            unpack_depth=1,
+        )
+        .partial(**(params.get("gee_connection") or {}))
         .call()
     )
 
@@ -2106,6 +2160,482 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
         .call()
     )
 
+    grazing_days = (
+        task(build_grazing_days)
+        .validate()
+        .set_task_instance_id("grazing_days")
+        .handle_errors()
+        .with_tracing()
+        .skipif(
+            conditions=[
+                any_is_empty_df,
+                any_dependency_skipped,
+            ],
+            unpack_depth=1,
+        )
+        .partial(
+            events_df=livestock_block_movements,
+            cattle_df=cattle_count_renamed,
+            block_areas_ha=grazing_block_areas,
+            time_range=time_range,
+            **(params.get("grazing_days") or {}),
+        )
+        .call()
+    )
+
+    grazing_days_styled = (
+        task(style_grazing_days_for_map)
+        .validate()
+        .set_task_instance_id("grazing_days_styled")
+        .handle_errors()
+        .with_tracing()
+        .skipif(
+            conditions=[
+                any_is_empty_df,
+                any_dependency_skipped,
+            ],
+            unpack_depth=1,
+        )
+        .partial(days=grazing_days, **(params.get("grazing_days_styled") or {}))
+        .call()
+    )
+
+    grazing_days_layer = (
+        task(create_geojson_layer)
+        .validate()
+        .set_task_instance_id("grazing_days_layer")
+        .handle_errors()
+        .with_tracing()
+        .skipif(
+            conditions=[
+                any_is_empty_df,
+                any_dependency_skipped,
+            ],
+            unpack_depth=1,
+        )
+        .partial(
+            geodataframe=grazing_days_styled,
+            data_url=None,
+            tooltip_columns=[
+                "Grazing Zone",
+                "Grazing block",
+                "Date",
+                "Cattle",
+                "Stocking density (cattle/ha)",
+            ],
+            layer_style={
+                "filled": True,
+                "stroked": True,
+                "get_fill_color": "density_colour",
+                "get_line_color": [255, 255, 255],
+                "get_line_width": 2,
+                "opacity": 0.85,
+            },
+            legend={
+                "title": "Herd on the block (stocking density)",
+                "label_column": "density_class",
+                "color_column": "density_colour",
+            },
+            **(params.get("grazing_days_layer") or {}),
+        )
+        .call()
+    )
+
+    grazing_days_window = (
+        task(create_time_window_animation)
+        .validate()
+        .set_task_instance_id("grazing_days_window")
+        .handle_errors()
+        .with_tracing()
+        .skipif(
+            conditions=[
+                any_is_empty_df,
+                any_dependency_skipped,
+            ],
+            unpack_depth=1,
+        )
+        .partial(
+            time_column="day",
+            window=86400,
+            fade=0,
+            **(params.get("grazing_days_window") or {}),
+        )
+        .call()
+    )
+
+    grazing_days_animated = (
+        task(animate_layer)
+        .validate()
+        .set_task_instance_id("grazing_days_animated")
+        .handle_errors()
+        .with_tracing()
+        .skipif(
+            conditions=[
+                any_is_empty_df,
+                any_dependency_skipped,
+            ],
+            unpack_depth=1,
+        )
+        .partial(
+            layer=grazing_days_layer,
+            animation=grazing_days_window,
+            **(params.get("grazing_days_animated") or {}),
+        )
+        .call()
+    )
+
+    ee_raster_series = (
+        task(create_ee_raster_series)
+        # 🧪 validation omitted for mocked IO task (returns pre-loaded example data)
+        .set_task_instance_id("ee_raster_series")
+        .handle_errors()
+        .with_tracing()
+        .skipif(
+            conditions=[
+                any_is_empty_df,
+                any_dependency_skipped,
+            ],
+            unpack_depth=1,
+        )
+        .partial(
+            client=gee_connection,
+            roi=features_by_type,
+            time_range=time_range,
+            image_size=768,
+            value_range=[None, None],
+            mask_water=True,
+            opacity=0.8,
+            cross_fade=0.3,
+            **(params.get("ee_raster_series") or {}),
+        )
+        .call()
+    )
+
+    terrain_exaggeration = (
+        task(create_elevation_decoder)
+        .validate()
+        .set_task_instance_id("terrain_exaggeration")
+        .handle_errors()
+        .with_tracing()
+        .skipif(
+            conditions=[
+                any_is_empty_df,
+                any_dependency_skipped,
+            ],
+            unpack_depth=1,
+        )
+        .partial(
+            r_scaler=256,
+            g_scaler=1.0,
+            b_scaler=0.00390625,
+            offset=-32768.0,
+            **(params.get("terrain_exaggeration") or {}),
+        )
+        .call()
+    )
+
+    terrain_layer = (
+        task(create_terrain_layer)
+        .validate()
+        .set_task_instance_id("terrain_layer")
+        .handle_errors()
+        .with_tracing()
+        .skipif(
+            conditions=[
+                any_is_empty_df,
+                any_dependency_skipped,
+            ],
+            unpack_depth=1,
+        )
+        .partial(
+            min_zoom=0,
+            max_zoom=18,
+            wireframe=False,
+            elevation_data="https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png",
+            elevation_decoder=terrain_exaggeration,
+            imagery_max_zoom=18,
+            imagery_look="natural",
+            vignette=0.25,
+            mesh_max_error=2,
+            **(params.get("terrain_layer") or {}),
+        )
+        .call()
+    )
+
+    animation_view_state = (
+        task(view_state_from_gdf_pydeck)
+        .validate()
+        .set_task_instance_id("animation_view_state")
+        .handle_errors()
+        .with_tracing()
+        .skipif(
+            conditions=[
+                any_is_empty_df,
+                any_dependency_skipped,
+            ],
+            unpack_depth=1,
+        )
+        .partial(
+            max_zoom=18,
+            gdf=features_by_type,
+            **(params.get("animation_view_state") or {}),
+        )
+        .call()
+    )
+
+    animation_controls = (
+        task(create_playback_controls)
+        .validate()
+        .set_task_instance_id("animation_controls")
+        .handle_errors()
+        .with_tracing()
+        .skipif(
+            conditions=[
+                any_is_empty_df,
+                any_dependency_skipped,
+            ],
+            unpack_depth=1,
+        )
+        .partial(
+            visible=True,
+            show_play=True,
+            show_restart=True,
+            show_scrubber=True,
+            show_time=True,
+            time_format="date",
+            show_speed=True,
+            show_clock=True,
+            show_hint=False,
+            preview_camera=True,
+            show_map_controls=True,
+            speeds=[0.5, 1, 2, 4],
+            **(params.get("animation_controls") or {}),
+        )
+        .call()
+    )
+
+    animation_timeline = (
+        task(create_timeline_animation)
+        .validate()
+        .set_task_instance_id("animation_timeline")
+        .handle_errors()
+        .with_tracing()
+        .skipif(
+            conditions=[
+                any_is_empty_df,
+                any_dependency_skipped,
+            ],
+            unpack_depth=1,
+        )
+        .partial(
+            controls=animation_controls,
+            fps_limit=60,
+            **(params.get("animation_timeline") or {}),
+        )
+        .call()
+    )
+
+    video_camera = (
+        task(set_video_camera)
+        .validate()
+        .set_task_instance_id("video_camera")
+        .handle_errors()
+        .with_tracing()
+        .skipif(
+            conditions=[
+                any_is_empty_df,
+                any_dependency_skipped,
+            ],
+            unpack_depth=1,
+        )
+        .partial(**(params.get("video_camera") or {}))
+        .call()
+    )
+
+    vegetation_animation = (
+        task(draw_animated_map)
+        .validate()
+        .set_task_instance_id("vegetation_animation")
+        .handle_errors()
+        .with_tracing()
+        .skipif(
+            conditions=[
+                any_is_empty_df,
+                any_dependency_skipped,
+            ],
+            unpack_depth=1,
+        )
+        .partial(
+            camera=video_camera,
+            fit_view=True,
+            geo_layers=[boundaries_layer],
+            tile_layers=[terrain_layer, ee_raster_series],
+            static=False,
+            max_zoom=18,
+            title=None,
+            legend_style={"placement": "bottom-right"},
+            view_state=animation_view_state,
+            widget_id=None,
+            timeline=animation_timeline,
+            **(params.get("vegetation_animation") or {}),
+        )
+        .call()
+    )
+
+    vegetation_animation_html = (
+        task(persist_text)
+        .validate()
+        .set_task_instance_id("vegetation_animation_html")
+        .handle_errors()
+        .with_tracing()
+        .skipif(
+            conditions=[
+                any_is_empty_df,
+                any_dependency_skipped,
+            ],
+            unpack_depth=1,
+        )
+        .partial(
+            root_path=os.environ["ECOSCOPE_WORKFLOWS_RESULTS"],
+            text=vegetation_animation,
+            filename="vegetation_over_time.html",
+            **(params.get("vegetation_animation_html") or {}),
+        )
+        .call()
+    )
+
+    vegetation_animation_widget = (
+        task(create_map_widget_single_view)
+        .validate()
+        .set_task_instance_id("vegetation_animation_widget")
+        .handle_errors()
+        .with_tracing()
+        .skipif(
+            conditions=[
+                never,
+            ],
+            unpack_depth=1,
+        )
+        .partial(
+            title="Vegetation over Time",
+            data=vegetation_animation_html,
+            **(params.get("vegetation_animation_widget") or {}),
+        )
+        .call()
+    )
+
+    vegetation_animation_files = (
+        task(create_files_single_view)
+        .validate()
+        .set_task_instance_id("vegetation_animation_files")
+        .handle_errors()
+        .with_tracing()
+        .skipif(
+            conditions=[
+                any_is_empty_df,
+                any_dependency_skipped,
+            ],
+            unpack_depth=1,
+        )
+        .partial(
+            files=vegetation_animation_html,
+            **(params.get("vegetation_animation_files") or {}),
+        )
+        .call()
+    )
+
+    grazing_animation = (
+        task(draw_animated_map)
+        .validate()
+        .set_task_instance_id("grazing_animation")
+        .handle_errors()
+        .with_tracing()
+        .skipif(
+            conditions=[
+                any_is_empty_df,
+                any_dependency_skipped,
+            ],
+            unpack_depth=1,
+        )
+        .partial(
+            camera=video_camera,
+            fit_view=True,
+            geo_layers=[boundaries_layer, grazing_days_animated],
+            tile_layers=[terrain_layer],
+            static=False,
+            max_zoom=18,
+            title=None,
+            legend_style={"placement": "bottom-right"},
+            view_state=animation_view_state,
+            widget_id=None,
+            timeline=animation_timeline,
+            **(params.get("grazing_animation") or {}),
+        )
+        .call()
+    )
+
+    grazing_animation_html = (
+        task(persist_text)
+        .validate()
+        .set_task_instance_id("grazing_animation_html")
+        .handle_errors()
+        .with_tracing()
+        .skipif(
+            conditions=[
+                any_is_empty_df,
+                any_dependency_skipped,
+            ],
+            unpack_depth=1,
+        )
+        .partial(
+            root_path=os.environ["ECOSCOPE_WORKFLOWS_RESULTS"],
+            text=grazing_animation,
+            filename="grazing_over_time.html",
+            **(params.get("grazing_animation_html") or {}),
+        )
+        .call()
+    )
+
+    grazing_animation_widget = (
+        task(create_map_widget_single_view)
+        .validate()
+        .set_task_instance_id("grazing_animation_widget")
+        .handle_errors()
+        .with_tracing()
+        .skipif(
+            conditions=[
+                never,
+            ],
+            unpack_depth=1,
+        )
+        .partial(
+            title="Grazing over Time",
+            data=grazing_animation_html,
+            **(params.get("grazing_animation_widget") or {}),
+        )
+        .call()
+    )
+
+    grazing_animation_files = (
+        task(create_files_single_view)
+        .validate()
+        .set_task_instance_id("grazing_animation_files")
+        .handle_errors()
+        .with_tracing()
+        .skipif(
+            conditions=[
+                any_is_empty_df,
+                any_dependency_skipped,
+            ],
+            unpack_depth=1,
+        )
+        .partial(
+            files=grazing_animation_html,
+            **(params.get("grazing_animation_files") or {}),
+        )
+        .call()
+    )
+
     dashboard = (
         task(gather_dashboard)
         .validate()
@@ -2138,7 +2668,10 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
                 load_heatmap_views,
                 blocks_table_views,
                 check_table_views,
+                vegetation_animation_widget,
+                grazing_animation_widget,
             ],
+            files=[vegetation_animation_files, grazing_animation_files],
             **(params.get("dashboard") or {}),
         )
         .call()

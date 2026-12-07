@@ -46,6 +46,7 @@ IO_TASKS_IMPORTABLE_REFERENCES = [
     "ecoscope.platform.tasks.io.get_events",
     "ecoscope.platform.tasks.io.get_events",
     "ecoscope_workflows_ext_distance_sample_counts.tasks.io.get_features_by_type",
+    "ecoscope_workflows_ext_custom.tasks.animate.create_ee_raster_series",
 ]
 
 yaml = ruamel.yaml.YAML(typ="safe")
