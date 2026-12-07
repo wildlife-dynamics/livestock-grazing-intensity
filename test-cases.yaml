@@ -1,6 +1,90 @@
-designer-run:
-  name: livestock-grazing-intensity
-  description: The values used with ▶ Run in the designer.
+# Mock cases (mock_io: true): no EarthRanger. Both EarthRanger tasks return the synthetic data in
+# dev/mock-io (built by dev/fixtures/build_mock_fixtures.py): three made-up zones of six grazing
+# blocks each, one herd per zone, moved between blocks from mid-February to late June 2026, with a
+# duplicate report, a FROM block that doesn't match and a move to a block with no feature, so the
+# data check has something to show. The movement and cattle count steps read the same reports (each
+# movement carries the herd's head count), and the feature types asked for don't change what is
+# loaded; the cases check that the form's settings are accepted and drive the stays, cards, charts,
+# maps, tables and dashboard. Mock runs never connect, so the connection name is a placeholder.
+# These are the cases CI runs (dev/pytest-cli.sh --mock-only).
+base:
+  name: Form defaults, April to June
+  description: >-
+    Three months with the default 60-day rest target. Stays that started before April count
+    towards rest periods, and each zone's last stay is still open at the end.
+  mock_io: true
   params:
     workflow_details:
-      name: g
+      name: Livestock Grazing Intensity - April to June
+      description: ''
+    er_connection:
+      data_source:
+        name: Example EarthRanger
+    time_range:
+      since: '2026-04-01T00:00:00'
+      until: '2026-06-30T23:59:59'
+      timezone:
+        label: Africa/Nairobi (UTC+03:00)
+        tzCode: Africa/Nairobi
+        name: (UTC+03:00) Nairobi
+        utc: +03:00
+    features_by_type:
+      feature_type_names:
+      - Grazing blocks
+      - Grazing Zone
+    rest_target:
+      rest_target_days: 60
+one-month-short-rest:
+  name: One month, 30-day rest target
+  description: >-
+    June only, with a shorter rest target, so fewer returns count as too soon and the month
+    charts have a single month.
+  mock_io: true
+  params:
+    workflow_details:
+      name: Livestock Grazing Intensity - June
+      description: ''
+    er_connection:
+      data_source:
+        name: Example EarthRanger
+    time_range:
+      since: '2026-06-01T00:00:00'
+      until: '2026-06-30T23:59:59'
+      timezone:
+        label: Africa/Nairobi (UTC+03:00)
+        tzCode: Africa/Nairobi
+        name: (UTC+03:00) Nairobi
+        utc: +03:00
+    features_by_type:
+      feature_type_names:
+      - Grazing blocks
+      - Grazing Zone
+    rest_target:
+      rest_target_days: 30
+ends-before-latest-moves:
+  name: Range ending before the latest moves
+  description: >-
+    March and April only. The mock still returns the May and June reports (get_events would
+    leave them out), so this checks that stays and months outside the range are dropped.
+  mock_io: true
+  params:
+    workflow_details:
+      name: Livestock Grazing Intensity - March and April
+      description: ''
+    er_connection:
+      data_source:
+        name: Example EarthRanger
+    time_range:
+      since: '2026-03-01T00:00:00'
+      until: '2026-04-30T23:59:59'
+      timezone:
+        label: Africa/Nairobi (UTC+03:00)
+        tzCode: Africa/Nairobi
+        name: (UTC+03:00) Nairobi
+        utc: +03:00
+    features_by_type:
+      feature_type_names:
+      - Grazing blocks
+      - Grazing Zone
+    rest_target:
+      rest_target_days: 60

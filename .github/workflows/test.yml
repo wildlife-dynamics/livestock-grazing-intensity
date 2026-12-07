@@ -126,16 +126,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: prefix-dev/setup-pixi@v0.8.1
+      - uses: prefix-dev/setup-pixi@v0.9.6
         with:
-          pixi-version: v0.60.0
+          pixi-version: v0.80.0
 
-      - name: Run all workflow test cases
+      # The mock test cases only: their movement reports and grazing blocks are the synthetic fixtures in
+      # dev/mock-io (dev/fixtures/build_mock_fixtures.py), so CI needs no connections or secrets.
+      # Live cases (mock_io: false) are skipped here; run them locally before a release.
+      - name: Run the mock test cases
         shell: bash
-        env:
-          # Each data source the test cases use, from this repo's GitHub secrets (Settings → Secrets
-          # and variables → Actions).
-          # (no data sources yet: add ECOSCOPE_WORKFLOWS__CONNECTIONS__<TYPE>__<NAME>__<FIELD> lines)
         run: |
           chmod +x dev/pytest-cli.sh || true
-          pixi run --manifest-path pixi.toml -e default bash dev/pytest-cli.sh ${{ needs.discover.outputs.workflow_id }} --all
+          pixi run --manifest-path pixi.toml -e default bash dev/pytest-cli.sh ${{ needs.discover.outputs.workflow_id }} --all --mock-only

@@ -2,11 +2,11 @@ id: livestock_grazing_intensity
 requirements:
 
 - name: ecoscope-platform
-  version: ==2.28.0
+  version: ==2.43.1
   channel: https://repo.prefix.dev/ecoscope-workflows/
 
 - name: ecoscope-workflows-ext-custom
-  version: ==0.1.5
+  version: ==0.2.7
   channel: https://repo.prefix.dev/ecoscope-workflows-custom/
 
 - name: pydeck
@@ -14,15 +14,7 @@ requirements:
   channel: conda-forge
 
 - name: ecoscope-workflows-ext-distance-sample-counts
-  version: "1.2.2.*"
-  channel: https://repo.prefix.dev/ecoscope-workflows-custom/
-
-- name: ecoscope-workflows-ext-mep
-  version: ==1.11.2
-  channel: https://repo.prefix.dev/ecoscope-workflows-custom/
-
-- name: ecoscope-workflows-ext-ste
-  version: ==0.0.34
+  version: "1.2.5.*"
   channel: https://repo.prefix.dev/ecoscope-workflows-custom/
 task-instance-defaults:
   skipif:
@@ -209,13 +201,13 @@ workflow:
 
 - name: Estimate UTM Projection for Grazing Blocks
   id: grazing_block_utm_crs
-  task: estimate_utm_crs
+  task: ecoscope_workflows_ext_custom.tasks.spatial_ops.estimate_utm_crs
   partial:
     geodataframe: ${{ workflow.features_by_type.return }}
 
 - name: Calculate Grazing Block Areas
   id: grazing_block_areas
-  task: add_area_columns
+  task: ecoscope_workflows_ext_custom.tasks.spatial_ops.add_area_columns
   partial:
     crs: ${{ workflow.grazing_block_utm_crs.return }}
     gdf: ${{ workflow.features_by_type.return }}
@@ -286,6 +278,8 @@ workflow:
     df: ${{ workflow.stays.return }}
     filename: grazing_stays
     filetype: csv
+    columns: null
+    sanitize: false
 
 - name: Split Stays by Zone
   id: stay_groups
@@ -603,7 +597,7 @@ workflow:
 
 - name: Zoom Map to the Zone's Blocks
   id: map_view
-  task: compute_view_state_from_gdf
+  task: view_state_from_gdf_pydeck
   mapvalues:
     argnames:
     - gdf
@@ -650,7 +644,7 @@ workflow:
 
 - name: 'Grazing Load Map: Add Boundaries'
   id: load_map_layers
-  task: combine_deckgl_map_layers
+  task: combine_map_layers_pydeck
   mapvalues:
     argnames:
     - grouped_layers
@@ -756,7 +750,7 @@ workflow:
 
 - name: 'Rest Status Map: Add Boundaries'
   id: rest_map_layers
-  task: combine_deckgl_map_layers
+  task: combine_map_layers_pydeck
   mapvalues:
     argnames:
     - grouped_layers
