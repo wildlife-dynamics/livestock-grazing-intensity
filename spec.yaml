@@ -191,6 +191,13 @@ workflow:
     client: ${{ workflow.er_connection.return }}
     raise_on_empty: false
 
+- name: Repair Grazing Block Geometries
+  id: grazing_features
+  task: fix_invalid_geometries
+  partial:
+    gdf: ${{ workflow.features_by_type.return }}
+    keep_geometry_type: true
+
 - name: Add Livestock Movement Date
   id: livestock_movement_dated
   task: extract_column_as_type
@@ -268,14 +275,14 @@ workflow:
   id: grazing_block_utm_crs
   task: ecoscope_workflows_ext_custom.tasks.spatial_ops.estimate_utm_crs
   partial:
-    geodataframe: ${{ workflow.features_by_type.return }}
+    geodataframe: ${{ workflow.grazing_features.return }}
 
 - name: Calculate Grazing Block Areas
   id: grazing_block_areas
   task: ecoscope_workflows_ext_custom.tasks.spatial_ops.add_area_columns
   partial:
     crs: ${{ workflow.grazing_block_utm_crs.return }}
-    gdf: ${{ workflow.features_by_type.return }}
+    gdf: ${{ workflow.grazing_features.return }}
     decimals: 2
     units:
     - ha
@@ -631,7 +638,7 @@ workflow:
   id: boundaries_layer
   task: create_geojson_layer
   partial:
-    geodataframe: ${{ workflow.features_by_type.return }}
+    geodataframe: ${{ workflow.grazing_features.return }}
     data_url: null
     tooltip_columns:
     - name
@@ -1213,7 +1220,7 @@ workflow:
     task: create_ee_raster_series
     partial:
       client: ${{ workflow.gee_connection.return }}
-      roi: ${{ workflow.features_by_type.return }}
+      roi: ${{ workflow.grazing_features.return }}
       time_range: ${{ workflow.time_range.return }}
       image_size: 768
       value_range:
@@ -1255,7 +1262,7 @@ workflow:
     task: view_state_from_gdf_pydeck
     partial:
       max_zoom: 18
-      gdf: ${{ workflow.features_by_type.return }}
+      gdf: ${{ workflow.grazing_features.return }}
 
   - name: Playback Control
     id: animation_controls

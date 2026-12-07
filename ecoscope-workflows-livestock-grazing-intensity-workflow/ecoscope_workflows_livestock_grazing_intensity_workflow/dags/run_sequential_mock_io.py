@@ -91,6 +91,9 @@ from ecoscope_workflows_ext_custom.tasks.spatial_ops import envelope_gdf as enve
 from ecoscope_workflows_ext_custom.tasks.spatial_ops import (
     estimate_utm_crs as estimate_utm_crs,
 )
+from ecoscope_workflows_ext_custom.tasks.spatial_ops import (
+    fix_invalid_geometries as fix_invalid_geometries,
+)
 from ecoscope_workflows_ext_distance_sample_counts.tasks.results import (
     draw_grazing_card as draw_grazing_card,
 )
@@ -393,6 +396,27 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
         .call()
     )
 
+    grazing_features = (
+        task(fix_invalid_geometries)
+        .validate()
+        .set_task_instance_id("grazing_features")
+        .handle_errors()
+        .with_tracing()
+        .skipif(
+            conditions=[
+                any_is_empty_df,
+                any_dependency_skipped,
+            ],
+            unpack_depth=1,
+        )
+        .partial(
+            gdf=features_by_type,
+            keep_geometry_type=True,
+            **(params.get("grazing_features") or {}),
+        )
+        .call()
+    )
+
     livestock_movement_dated = (
         task(extract_column_as_type)
         .validate()
@@ -590,7 +614,7 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
             unpack_depth=1,
         )
         .partial(
-            geodataframe=features_by_type, **(params.get("grazing_block_utm_crs") or {})
+            geodataframe=grazing_features, **(params.get("grazing_block_utm_crs") or {})
         )
         .call()
     )
@@ -610,7 +634,7 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
         )
         .partial(
             crs=grazing_block_utm_crs,
-            gdf=features_by_type,
+            gdf=grazing_features,
             decimals=2,
             units=["ha"],
             prefix="area",
@@ -1312,7 +1336,7 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
             unpack_depth=1,
         )
         .partial(
-            geodataframe=features_by_type,
+            geodataframe=grazing_features,
             data_url=None,
             tooltip_columns=["name"],
             layer_style={
@@ -2299,7 +2323,7 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
         )
         .partial(
             client=gee_connection,
-            roi=features_by_type,
+            roi=grazing_features,
             time_range=time_range,
             image_size=768,
             value_range=[None, None],
@@ -2377,7 +2401,7 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
         )
         .partial(
             max_zoom=18,
-            gdf=features_by_type,
+            gdf=grazing_features,
             **(params.get("animation_view_state") or {}),
         )
         .call()
