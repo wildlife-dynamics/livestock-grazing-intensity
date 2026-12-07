@@ -35,6 +35,21 @@
       "type": "object",
       "title": "Data Source"
     },
+    "gee_connection": {
+      "additionalProperties": false,
+      "properties": {
+        "data_source": {
+          "$ref": "#/$defs/GoogleEarthEngineConnection",
+          "description": "Select one of your configured data sources.",
+          "title": ""
+        }
+      },
+      "required": [
+        "data_source"
+      ],
+      "type": "object",
+      "title": "Earth Engine Connection"
+    },
     "time_range": {
       "additionalProperties": false,
       "properties": {
@@ -289,6 +304,228 @@
       ],
       "type": "object",
       "title": "Grazing Block Features"
+    },
+    "ee_raster_series": {
+      "additionalProperties": false,
+      "properties": {
+        "dataset": {
+          "anyOf": [
+            {
+              "enum": [
+                "Vegetation (NDVI, MODIS 16-day)",
+                "Vegetation (EVI, MODIS 16-day)",
+                "Burn ratio (NBR, MODIS daily)",
+                "Burn severity (dNBR, MODIS daily)",
+                "Rainfall (CHIRPS daily)",
+                "Soil temperature (ERA5-Land, 0-7 cm)",
+                "Land surface temperature (MODIS 8-day)",
+                "Woody cover (MODIS tree cover, yearly)",
+                "Forest loss (Hansen, yearly)",
+                "Forest cover and loss (Hansen, yearly)"
+              ],
+              "title": "Preset",
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/CustomEeDataset"
+            }
+          ],
+          "default": "Vegetation (NDVI, MODIS 16-day)",
+          "description": "What the images show: a preset, or any Earth Engine collection and band (Custom).",
+          "title": "Dataset"
+        },
+        "tree_cover_threshold": {
+          "default": 60.0,
+          "description": "For Forest cover and loss: the canopy cover in 2000 at which a pixel counts as forest (Hansen's treecover2000, as ecoscope's forest tasks use it). Not used by other datasets.",
+          "ecoscope:advanced": true,
+          "maximum": 100,
+          "minimum": 0,
+          "title": "Forest: tree cover (%)",
+          "type": "number"
+        }
+      },
+      "required": [],
+      "type": "object",
+      "title": "Earth Engine Imagery"
+    },
+    "terrain_exaggeration": {
+      "additionalProperties": false,
+      "properties": {
+        "exaggeration": {
+          "default": 1.0,
+          "description": "Vertical exaggeration factor. 1.0 = true scale, 2.0 = 2x heights.",
+          "ecoscope:advanced": true,
+          "exclusiveMinimum": 0,
+          "title": "Exaggeration",
+          "type": "number"
+        }
+      },
+      "type": "object",
+      "required": [],
+      "title": "Terrain Exaggeration"
+    },
+    "terrain_layer": {
+      "additionalProperties": false,
+      "properties": {
+        "texture": {
+          "default": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+          "description": "URL template for tiles draped over the terrain.",
+          "title": "Texture",
+          "type": "string"
+        },
+        "labels": {
+          "default": false,
+          "description": "Show place names and boundaries over the basemap, draped on the terrain (Esri World Boundaries and Places).",
+          "title": "Place names",
+          "type": "boolean"
+        }
+      },
+      "type": "object",
+      "required": [],
+      "title": "Basemap"
+    },
+    "animation_view_state": {
+      "additionalProperties": false,
+      "properties": {
+        "pitch": {
+          "default": 0,
+          "description": "Tilt of the map in degrees. 0 looks straight down; higher values tilt the view towards the horizon.",
+          "ecoscope:advanced": true,
+          "maximum": 90,
+          "minimum": 0,
+          "title": "Pitch",
+          "type": "integer"
+        },
+        "bearing": {
+          "default": 0,
+          "description": "Rotation of the map in degrees clockwise from north. 0 keeps north at the top; negative values rotate counter-clockwise.",
+          "ecoscope:advanced": true,
+          "maximum": 180,
+          "minimum": -180,
+          "title": "Bearing",
+          "type": "integer"
+        }
+      },
+      "required": [],
+      "type": "object",
+      "title": "View Angle"
+    },
+    "animation_controls": {
+      "additionalProperties": false,
+      "properties": {
+        "time_position": {
+          "default": "top-right",
+          "description": "Corner of the map for the clock.",
+          "ecoscope:advanced": true,
+          "enum": [
+            "top-right",
+            "top-left",
+            "bottom-right",
+            "bottom-left"
+          ],
+          "title": "Clock position",
+          "type": "string"
+        },
+        "position": {
+          "default": "bottom",
+          "description": "Where the bar sits on the map.",
+          "ecoscope:advanced": true,
+          "enum": [
+            "bottom",
+            "top"
+          ],
+          "title": "Position",
+          "type": "string"
+        },
+        "show_camera": {
+          "default": true,
+          "description": "Camera button: design and preview the video camera, then copy its settings into render_animation.",
+          "ecoscope:advanced": true,
+          "title": "Show Camera",
+          "type": "boolean"
+        }
+      },
+      "type": "object",
+      "required": [],
+      "title": "Playback Control"
+    },
+    "animation_timeline": {
+      "additionalProperties": false,
+      "properties": {
+        "duration": {
+          "default": 30.0,
+          "description": "Playback length in seconds (e.g. 30 = the whole timeline plays in 30 seconds). At most 600 seconds (10 minutes), the longest video that can be recorded.",
+          "ecoscope:advanced": true,
+          "exclusiveMinimum": 0,
+          "maximum": 600,
+          "title": "Duration",
+          "type": "number"
+        }
+      },
+      "type": "object",
+      "required": [],
+      "title": "Playback Length & Smoothness"
+    },
+    "video_camera": {
+      "additionalProperties": false,
+      "properties": {
+        "camera_settings": {
+          "default": {
+            "type_": "fixed",
+            "lon": null,
+            "lat": null,
+            "range": null,
+            "tilt": null,
+            "heading": null,
+            "fov": null
+          },
+          "description": "Camera for the video and the map's camera preview: Fixed view, Fly to & around, Follow a subject, Subject tour, Follow the action, Cinematic fly-through or Keyframes, or the settings of a camera designed in the map's Camera panel.",
+          "discriminator": {
+            "mapping": {
+              "chase": "#/$defs/FollowSubjectCamera",
+              "cinematic": "#/$defs/CinematicCamera",
+              "fixed": "#/$defs/FixedCamera",
+              "fly_around": "#/$defs/FlyAroundCamera",
+              "follow": "#/$defs/FollowActionCamera",
+              "keyframes": "#/$defs/KeyframesCamera",
+              "settings": "#/$defs/CameraFromSettings",
+              "tour": "#/$defs/SubjectTourCamera"
+            },
+            "propertyName": "type_"
+          },
+          "ecoscope:advanced": true,
+          "oneOf": [
+            {
+              "$ref": "#/$defs/FixedCamera"
+            },
+            {
+              "$ref": "#/$defs/FlyAroundCamera"
+            },
+            {
+              "$ref": "#/$defs/FollowSubjectCamera"
+            },
+            {
+              "$ref": "#/$defs/SubjectTourCamera"
+            },
+            {
+              "$ref": "#/$defs/FollowActionCamera"
+            },
+            {
+              "$ref": "#/$defs/CinematicCamera"
+            },
+            {
+              "$ref": "#/$defs/KeyframesCamera"
+            },
+            {
+              "$ref": "#/$defs/CameraFromSettings"
+            }
+          ],
+          "title": "Camera"
+        }
+      },
+      "type": "object",
+      "required": [],
+      "title": "Camera"
     }
   },
   "$defs": {
@@ -303,6 +540,19 @@
         "name"
       ],
       "title": "EarthRangerConnection",
+      "type": "object"
+    },
+    "GoogleEarthEngineConnection": {
+      "properties": {
+        "name": {
+          "title": "Data Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "GoogleEarthEngineConnection",
       "type": "object"
     },
     "TimezoneInfo": {
@@ -332,6 +582,922 @@
       ],
       "title": "TimezoneInfo",
       "type": "object"
+    },
+    "CustomEeDataset": {
+      "description": "Any Earth Engine dataset band: each period's images combined and shown as raw * multiply + add, or as\nnamed classes (land cover); or a single image, shown for the whole timeline. EcoWorkbench's catalog\npicker fills these in from Earth Engine's catalog; they are plain values, so the workflow draws the same\nwherever it runs.",
+      "properties": {
+        "collection": {
+          "description": "Earth Engine asset id, e.g. 'MODIS/061/MOD13Q1'.",
+          "title": "Dataset",
+          "type": "string"
+        },
+        "asset_type": {
+          "default": "Image collection",
+          "description": "An image collection (one image per period) or a single image (one frame for the whole timeline, e.g. elevation).",
+          "ecoscope:advanced": true,
+          "enum": [
+            "Image collection",
+            "Single image"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "band": {
+          "description": "Band to show, e.g. 'NDVI'.",
+          "title": "Band",
+          "type": "string"
+        },
+        "multiply": {
+          "default": 1.0,
+          "description": "Scale factor applied to the band (e.g. 0.0001 for MODIS NDVI).",
+          "ecoscope:advanced": true,
+          "title": "Multiply",
+          "type": "number"
+        },
+        "add": {
+          "default": 0.0,
+          "description": "Offset added after the scale factor (e.g. -273.15 for kelvin to \u00b0C).",
+          "ecoscope:advanced": true,
+          "title": "Add",
+          "type": "number"
+        },
+        "period": {
+          "default": "Month",
+          "description": "Length of each period: one image is made from the collection's images in each.",
+          "enum": [
+            "Week",
+            "16 days",
+            "Month",
+            "Quarter",
+            "Year"
+          ],
+          "title": "One image per",
+          "type": "string"
+        },
+        "reducer": {
+          "default": "mean",
+          "description": "How each period's images are combined into one (e.g. sum for rainfall).",
+          "ecoscope:advanced": true,
+          "enum": [
+            "mean",
+            "median",
+            "min",
+            "max",
+            "sum",
+            "mode"
+          ],
+          "title": "Reducer",
+          "type": "string"
+        },
+        "legend_title": {
+          "default": null,
+          "description": "Legend title. None = the band's name.",
+          "ecoscope:advanced": true,
+          "title": "Legend Title",
+          "type": "string"
+        },
+        "palette": {
+          "default": [
+            "#A0522D",
+            "#C4A882",
+            "#D4CC6A",
+            "#8FBC6B",
+            "#5A8C4A",
+            "#2E5E2E"
+          ],
+          "description": "Colours from low to high, as hex strings (e.g. '#2E5E2E').",
+          "ecoscope:advanced": true,
+          "items": {
+            "type": "string"
+          },
+          "title": "Palette",
+          "type": "array"
+        },
+        "native_scale_m": {
+          "default": 1000.0,
+          "description": "The data's pixel size, used to work out the colour range.",
+          "ecoscope:advanced": true,
+          "exclusiveMinimum": 0,
+          "title": "Pixel size (m)",
+          "type": "number"
+        },
+        "value_range": {
+          "default": null,
+          "description": "Values at the palette's two ends, after multiply and add. None = from the data. (The task's own colour range, when set, wins.)",
+          "ecoscope:advanced": true,
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "title": "Colour range (low, high)",
+          "type": "array"
+        },
+        "classes": {
+          "default": [],
+          "description": "For a band of classes (land cover): each value with its colour and name. Each period then shows its most common class, other values are left out, and the legend names the classes; palette, multiply, add and colour range are not used.",
+          "ecoscope:advanced": true,
+          "items": {
+            "$ref": "#/$defs/EeClass"
+          },
+          "title": "Classes",
+          "type": "array"
+        },
+        "masked_values": {
+          "default": [],
+          "description": "Raw values that mean 'nothing here' (e.g. 0 = not burned), left transparent.",
+          "ecoscope:advanced": true,
+          "items": {
+            "type": "number"
+          },
+          "title": "Masked Values",
+          "type": "array"
+        },
+        "catalog_id": {
+          "default": null,
+          "description": "The Earth Engine catalog entry these values were filled in from, if any (a record only: nothing is read from the catalog when the workflow runs).",
+          "ecoscope:advanced": true,
+          "title": "Catalog Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "collection",
+        "band"
+      ],
+      "title": "Custom",
+      "type": "object"
+    },
+    "EeClass": {
+      "description": "One class of a land-cover-style band.",
+      "properties": {
+        "value": {
+          "description": "The band's value for the class, e.g. 10.",
+          "title": "Value",
+          "type": "number"
+        },
+        "color": {
+          "description": "Its colour, as a hex string, e.g. '#006400'.",
+          "title": "Color",
+          "type": "string"
+        },
+        "label": {
+          "description": "Its name in the legend, e.g. 'Tree cover'.",
+          "title": "Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "value",
+        "color",
+        "label"
+      ],
+      "title": "EeClass",
+      "type": "object"
+    },
+    "CameraFromSettings": {
+      "description": "The camera designed in the animated map's Camera panel.",
+      "properties": {
+        "type_": {
+          "const": "settings",
+          "default": "settings",
+          "title": "Camera",
+          "type": "string"
+        },
+        "settings": {
+          "description": "Paste the settings copied from the Camera panel, or give the path of the downloaded settings file (.json).",
+          "title": "Camera settings",
+          "type": "string"
+        }
+      },
+      "required": [
+        "settings"
+      ],
+      "title": "From Camera panel settings",
+      "type": "object"
+    },
+    "CameraKeyframe": {
+      "description": "One waypoint on a keyframes camera path.\n\nOnly ``lon``/``lat`` are required. ``t`` places the keyframe on the clip timeline (0 = first\ncaptured frame, 1 = last); when omitted on every keyframe they are spaced evenly.\n``zoom``/``pitch``/``bearing`` left as None are interpolated between the nearest keyframes that\ndefine them, or fall back to the whole-scene framing (zoom) and the map's pitch/bearing.",
+      "properties": {
+        "lon": {
+          "description": "Longitude of the camera look-at point.",
+          "title": "Lon",
+          "type": "number"
+        },
+        "lat": {
+          "description": "Latitude of the camera look-at point.",
+          "title": "Lat",
+          "type": "number"
+        },
+        "t": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Position on the clip timeline (0 = start, 1 = end). Any increasing numbers work (they are normalized to 0\u20131); leave blank on every keyframe to space them evenly.",
+          "title": "T"
+        },
+        "zoom": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Zoom level at this keyframe. Leave blank to blend from neighbouring keyframes, or fit the whole scene if none set it.",
+          "title": "Zoom"
+        },
+        "pitch": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Camera tilt in degrees at this keyframe. Leave blank to blend from neighbouring keyframes, or use the map's tilt if none set it.",
+          "title": "Pitch"
+        },
+        "bearing": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Camera heading in degrees at this keyframe. Leave blank to blend from neighbouring keyframes, or use the map's heading if none set it.",
+          "title": "Bearing"
+        }
+      },
+      "required": [
+        "lon",
+        "lat"
+      ],
+      "title": "CameraKeyframe",
+      "type": "object"
+    },
+    "CinematicCamera": {
+      "description": "A fly-over: one height and tilt for the whole clip, gliding over the subjects while the view turns\nslowly, so the land they cross stays in view. Opens on the whole scene and flies in.",
+      "properties": {
+        "type_": {
+          "const": "cinematic",
+          "default": "cinematic",
+          "title": "Camera",
+          "type": "string"
+        },
+        "subjects": {
+          "default": null,
+          "description": "Only fly over these subjects (their value in any column, e.g. names). Leave blank for everything that animates.",
+          "ecoscope:advanced": true,
+          "items": {
+            "type": "string"
+          },
+          "title": "Subjects",
+          "type": "array"
+        },
+        "range": {
+          "default": null,
+          "description": "Camera distance from the subjects in metres, kept for the whole clip. Leave blank to fly high enough to see the whole area; lower it to fly closer.",
+          "gt": 0,
+          "title": "Range (m)",
+          "type": "number"
+        },
+        "tilt": {
+          "default": 55.0,
+          "description": "Tilt in degrees (0 = straight down).",
+          "maximum": 80,
+          "minimum": 0,
+          "title": "Tilt",
+          "type": "number"
+        },
+        "heading": {
+          "default": null,
+          "description": "Compass heading in degrees. Leave blank for the map's.",
+          "ge": -360,
+          "le": 360,
+          "title": "Heading",
+          "type": "number"
+        },
+        "bearing_mode": {
+          "default": "rotate",
+          "description": "'rotate' turns steadily by `rotation` over the clip, 'heading' faces the direction of travel, 'fixed' keeps the heading.",
+          "enum": [
+            "rotate",
+            "heading",
+            "fixed"
+          ],
+          "title": "Turning",
+          "type": "string"
+        },
+        "rotation": {
+          "default": 45.0,
+          "description": "Total turn over the clip for 'rotate', in degrees.",
+          "maximum": 720,
+          "minimum": -720,
+          "title": "Turn (\u00b0)",
+          "type": "number"
+        },
+        "intro_frac": {
+          "default": 0.12,
+          "description": "Share of the clip spent flying in from the whole-scene view. 0 = start on the fly-over.",
+          "maximum": 0.5,
+          "minimum": 0,
+          "title": "Fly-in",
+          "type": "number"
+        },
+        "fov": {
+          "default": null,
+          "description": "Vertical lens angle: wider is a wide-angle look, narrower a telephoto one. Leave blank for the map's (about 37\u00b0).",
+          "ecoscope:advanced": true,
+          "ge": 5,
+          "le": 80,
+          "title": "Field of view (\u00b0)",
+          "type": "number"
+        },
+        "keep_in_view": {
+          "default": true,
+          "description": "Raise the camera when a ridge would hide what it follows, easing back down after it.",
+          "title": "Keep in view over hills",
+          "type": "boolean"
+        },
+        "lead_frac": {
+          "default": 0.0,
+          "description": "Fly ahead of the subjects by this share of the timeline, so the camera leads.",
+          "ecoscope:advanced": true,
+          "maximum": 0.5,
+          "minimum": 0,
+          "title": "Lead Frac",
+          "type": "number"
+        },
+        "follow_smoothing": {
+          "default": 0.25,
+          "description": "How closely the camera keeps over the subjects: low = glides over their zigzags and changes of pace (up to four seconds of video either side), 1 = stays right over them.",
+          "ecoscope:advanced": true,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Follow Smoothing",
+          "type": "number"
+        }
+      },
+      "title": "Cinematic fly-through",
+      "type": "object"
+    },
+    "FixedCamera": {
+      "description": "One view for the whole clip: by default the whole scene, at the map's tilt and heading.",
+      "properties": {
+        "type_": {
+          "const": "fixed",
+          "default": "fixed",
+          "title": "Camera",
+          "type": "string"
+        },
+        "lon": {
+          "default": null,
+          "description": "Center longitude. Leave blank for the center of the data.",
+          "ge": -180,
+          "le": 180,
+          "title": "Lon",
+          "type": "number"
+        },
+        "lat": {
+          "default": null,
+          "description": "Center latitude. Leave blank for the center of the data.",
+          "ge": -90,
+          "le": 90,
+          "title": "Lat",
+          "type": "number"
+        },
+        "range": {
+          "default": null,
+          "description": "Camera distance from the center in metres. Leave blank to fit the data in the frame.",
+          "gt": 0,
+          "title": "Range (m)",
+          "type": "number"
+        },
+        "tilt": {
+          "default": null,
+          "description": "Tilt in degrees (0 = straight down). Leave blank for the map's.",
+          "ge": 0,
+          "le": 80,
+          "title": "Tilt",
+          "type": "number"
+        },
+        "heading": {
+          "default": null,
+          "description": "Compass heading in degrees. Leave blank for the map's.",
+          "ge": -360,
+          "le": 360,
+          "title": "Heading",
+          "type": "number"
+        },
+        "fov": {
+          "default": null,
+          "description": "Vertical lens angle: wider is a wide-angle look, narrower a telephoto one. Leave blank for the map's (about 37\u00b0).",
+          "ecoscope:advanced": true,
+          "ge": 5,
+          "le": 80,
+          "title": "Field of view (\u00b0)",
+          "type": "number"
+        }
+      },
+      "title": "Fixed view",
+      "type": "object"
+    },
+    "FlyAroundCamera": {
+      "description": "Fly to a point, then circle it -- the Google Maps 3D flyCameraTo + flyCameraAround pair.\n\nThe fly-to follows deck's FlyToInterpolator arc (out, across and back in) from the whole-scene\nview; the orbit then turns at a constant rate for `rounds` turns.",
+      "properties": {
+        "type_": {
+          "const": "fly_around",
+          "default": "fly_around",
+          "title": "Camera",
+          "type": "string"
+        },
+        "lon": {
+          "default": null,
+          "description": "Center longitude. Leave blank for the center of the data.",
+          "ge": -180,
+          "le": 180,
+          "title": "Lon",
+          "type": "number"
+        },
+        "lat": {
+          "default": null,
+          "description": "Center latitude. Leave blank for the center of the data.",
+          "ge": -90,
+          "le": 90,
+          "title": "Lat",
+          "type": "number"
+        },
+        "range": {
+          "default": null,
+          "description": "Camera distance from the center in metres. Leave blank to fit the data in the frame.",
+          "gt": 0,
+          "title": "Range (m)",
+          "type": "number"
+        },
+        "tilt": {
+          "default": null,
+          "description": "Tilt in degrees (0 = straight down). Leave blank for the map's.",
+          "ge": 0,
+          "le": 80,
+          "title": "Tilt",
+          "type": "number"
+        },
+        "heading": {
+          "default": null,
+          "description": "Compass heading on arrival. Leave blank for the map's.",
+          "ge": -360,
+          "le": 360,
+          "title": "Heading",
+          "type": "number"
+        },
+        "fov": {
+          "default": null,
+          "description": "Vertical lens angle: wider is a wide-angle look, narrower a telephoto one. Leave blank for the map's (about 37\u00b0).",
+          "ecoscope:advanced": true,
+          "ge": 5,
+          "le": 80,
+          "title": "Field of view (\u00b0)",
+          "type": "number"
+        },
+        "fly_frac": {
+          "default": 0.25,
+          "description": "Share of the clip spent flying in from the whole-scene view. 0 = start at the center.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Fly Frac",
+          "type": "number"
+        },
+        "rounds": {
+          "default": 1.0,
+          "description": "Full turns around the center after arriving. 0 = hold.",
+          "minimum": 0,
+          "title": "Rounds",
+          "type": "number"
+        }
+      },
+      "title": "Fly to & around",
+      "type": "object"
+    },
+    "FollowActionCamera": {
+      "description": "Keeps the moving subjects in frame: frames what animated in the last `follow_window` of the\ntimeline, re-fitting smoothly as they move and spread.",
+      "properties": {
+        "type_": {
+          "const": "follow",
+          "default": "follow",
+          "title": "Camera",
+          "type": "string"
+        },
+        "subjects": {
+          "default": null,
+          "description": "Only frame these subjects (their value in any column, e.g. names), zooming out as they spread apart. Leave blank for everything that animates.",
+          "ecoscope:advanced": true,
+          "items": {
+            "type": "string"
+          },
+          "title": "Subjects",
+          "type": "array"
+        },
+        "tilt": {
+          "default": null,
+          "description": "Tilt in degrees (0 = straight down). Leave blank for the map's.",
+          "ge": 0,
+          "le": 80,
+          "title": "Tilt",
+          "type": "number"
+        },
+        "heading": {
+          "default": null,
+          "description": "Compass heading in degrees. Leave blank for the map's.",
+          "ge": -360,
+          "le": 360,
+          "title": "Heading",
+          "type": "number"
+        },
+        "face_travel": {
+          "default": false,
+          "description": "Turn the camera to face the direction of travel.",
+          "ecoscope:advanced": true,
+          "title": "Face Travel",
+          "type": "boolean"
+        },
+        "fov": {
+          "default": null,
+          "description": "Vertical lens angle: wider is a wide-angle look, narrower a telephoto one. Leave blank for the map's (about 37\u00b0).",
+          "ecoscope:advanced": true,
+          "ge": 5,
+          "le": 80,
+          "title": "Field of view (\u00b0)",
+          "type": "number"
+        },
+        "lead_room": {
+          "default": 0.1,
+          "description": "Space left ahead of moving subjects, as a share of the view: the camera looks a little ahead, so they sit behind the centre with room to move into. 0 = centred.",
+          "maximum": 0.5,
+          "minimum": 0,
+          "title": "Lead room",
+          "type": "number"
+        },
+        "speed_zoom": {
+          "default": 0.3,
+          "description": "Zoom in (up to a level) while subjects rest or move slowly, and pull back while they travel fast. 0 = off, 1 = strongest.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Zoom with the action",
+          "type": "number"
+        },
+        "keep_in_view": {
+          "default": true,
+          "description": "Raise the camera when a ridge would hide what it follows, easing back down after it.",
+          "title": "Keep in view over hills",
+          "type": "boolean"
+        },
+        "follow_window": {
+          "default": 0.1,
+          "description": "Share of the timeline treated as 'recent' when framing.",
+          "ecoscope:advanced": true,
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Follow Window",
+          "type": "number"
+        },
+        "follow_smoothing": {
+          "default": 0.25,
+          "description": "Share of the gap to the action closed every 1/30 s: low = smooth but laggy, 1 = snaps to it. Independent of fps.",
+          "ecoscope:advanced": true,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Follow Smoothing",
+          "type": "number"
+        },
+        "fit_padding": {
+          "default": 80,
+          "description": "Padding in pixels around the action.",
+          "ecoscope:advanced": true,
+          "minimum": 0,
+          "title": "Fit Padding",
+          "type": "integer"
+        }
+      },
+      "title": "Follow the action",
+      "type": "object"
+    },
+    "FollowSubjectCamera": {
+      "description": "Stays behind one subject at a set distance (range) and tilt, facing where it is going next. Its path\nand turns are smoothed both ways in time, so the subject stays in the middle of the frame.",
+      "properties": {
+        "type_": {
+          "const": "chase",
+          "default": "chase",
+          "title": "Camera",
+          "type": "string"
+        },
+        "subject": {
+          "default": null,
+          "description": "Value identifying the subject in any column (e.g. its name or group id). Leave blank for the longest-running track.",
+          "title": "Subject",
+          "type": "string"
+        },
+        "range": {
+          "default": 100.0,
+          "description": "Camera distance from the subject in metres. Around 100 m shows a 3D animal at its real size; raise it to see more of the land around it.",
+          "exclusiveMinimum": 0,
+          "title": "Range (m)",
+          "type": "number"
+        },
+        "tilt": {
+          "default": 60.0,
+          "description": "Tilt in degrees (0 = straight down).",
+          "maximum": 80,
+          "minimum": 0,
+          "title": "Tilt",
+          "type": "number"
+        },
+        "heading": {
+          "default": null,
+          "description": "Compass heading in degrees. Leave blank to face the subject's direction of travel.",
+          "ge": -360,
+          "le": 360,
+          "title": "Heading",
+          "type": "number"
+        },
+        "fov": {
+          "default": null,
+          "description": "Vertical lens angle: wider is a wide-angle look, narrower a telephoto one. Leave blank for the map's (about 37\u00b0).",
+          "ecoscope:advanced": true,
+          "ge": 5,
+          "le": 80,
+          "title": "Field of view (\u00b0)",
+          "type": "number"
+        },
+        "lead_room": {
+          "default": 0.0,
+          "description": "Space left ahead of moving subjects, as a share of the view: the camera looks a little ahead, so they sit behind the centre with room to move into. 0 = centred.",
+          "maximum": 0.5,
+          "minimum": 0,
+          "title": "Lead room",
+          "type": "number"
+        },
+        "speed_zoom": {
+          "default": 0.0,
+          "description": "Zoom in (up to a level) while subjects rest or move slowly, and pull back while they travel fast. 0 = off, 1 = strongest.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Zoom with the action",
+          "type": "number"
+        },
+        "keep_in_view": {
+          "default": true,
+          "description": "Raise the camera when a ridge would hide what it follows, easing back down after it.",
+          "title": "Keep in view over hills",
+          "type": "boolean"
+        },
+        "follow_smoothing": {
+          "default": 0.3,
+          "description": "How closely the camera keeps to the subject's every move: low = smooths over its zigzags (up to a second of video either side), 1 = locked on.",
+          "ecoscope:advanced": true,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Follow Smoothing",
+          "type": "number"
+        },
+        "turn_smoothing": {
+          "default": 0.15,
+          "description": "How quickly the camera turns to stay behind the subject: low = slow, sweeping turns (up to two seconds of video), 1 = turns at once.",
+          "ecoscope:advanced": true,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Turn Smoothing",
+          "type": "number"
+        }
+      },
+      "title": "Follow a subject",
+      "type": "object"
+    },
+    "KeyframesCamera": {
+      "description": "Flies through waypoints while the data animates: add views in the Camera panel, upload a\nwaypoint file, or follow a subject.\n\nWaypoints given in ``keyframes`` take priority over ``source``. Waypoints without a zoom use\nthe whole-scene framing.",
+      "properties": {
+        "type_": {
+          "const": "keyframes",
+          "default": "keyframes",
+          "title": "Camera",
+          "type": "string"
+        },
+        "keyframes": {
+          "default": null,
+          "description": "Camera waypoints, flown through in order. Each needs lon/lat; t (0\u20131 clip position), zoom, pitch and bearing are optional. Leave empty to build the path from Source instead.",
+          "items": {
+            "$ref": "#/$defs/CameraKeyframe"
+          },
+          "title": "Keyframes",
+          "type": "array"
+        },
+        "source": {
+          "default": {
+            "type_": "subject",
+            "subject": null
+          },
+          "description": "How to build the path when `keyframes` is empty: upload a file, or follow a subject.",
+          "discriminator": {
+            "mapping": {
+              "file": "#/$defs/KeyframesFromFile",
+              "subject": "#/$defs/KeyframesFromSubject"
+            },
+            "propertyName": "type_"
+          },
+          "ecoscope:advanced": true,
+          "oneOf": [
+            {
+              "$ref": "#/$defs/KeyframesFromSubject"
+            },
+            {
+              "$ref": "#/$defs/KeyframesFromFile"
+            }
+          ],
+          "title": "Source"
+        },
+        "keyframe_easing": {
+          "default": "smooth",
+          "description": "How the camera moves between keyframes: 'smooth' eases in/out of each waypoint, 'linear' moves at constant speed, 'spline' curves through waypoints (Catmull-Rom) without pausing at them.",
+          "ecoscope:advanced": true,
+          "enum": [
+            "smooth",
+            "linear",
+            "spline"
+          ],
+          "title": "Keyframe Easing",
+          "type": "string"
+        },
+        "fov": {
+          "default": null,
+          "description": "Vertical lens angle: wider is a wide-angle look, narrower a telephoto one. Leave blank for the map's (about 37\u00b0).",
+          "ecoscope:advanced": true,
+          "ge": 5,
+          "le": 80,
+          "title": "Field of view (\u00b0)",
+          "type": "number"
+        }
+      },
+      "title": "Keyframes",
+      "type": "object"
+    },
+    "KeyframesFromFile": {
+      "description": "Camera path loaded from an uploaded waypoint file.",
+      "properties": {
+        "type_": {
+          "const": "file",
+          "default": "file",
+          "title": "Source",
+          "type": "string"
+        },
+        "keyframes_file": {
+          "default": null,
+          "description": "Path to an uploaded keyframe file: a .json list of {lon, lat, t?, zoom?, pitch?, bearing?} objects, a .geojson of Point features (extras read from properties), or a .csv/.tsv with lon/lat columns. Required for this source.",
+          "title": "Keyframes File",
+          "type": "string"
+        }
+      },
+      "title": "Upload waypoint file",
+      "type": "object"
+    },
+    "KeyframesFromSubject": {
+      "description": "Camera path auto-derived by following one subject through the animated data.\n\nThe subject is matched against every column, so it works for trips and for point or\npolygon layers that carry the subject's column.",
+      "properties": {
+        "type_": {
+          "const": "subject",
+          "default": "subject",
+          "title": "Source",
+          "type": "string"
+        },
+        "subject": {
+          "default": null,
+          "description": "Value identifying the subject in any column (e.g. its name or group id). Leave blank to follow the longest-running track.",
+          "title": "Subject",
+          "type": "string"
+        }
+      },
+      "title": "Follow a subject",
+      "type": "object"
+    },
+    "SubjectTourCamera": {
+      "description": "Follows each subject in turn for an equal share of the clip, from behind at a set distance (range)\nand tilt, flying from one to the next, with a name card as each one comes in.",
+      "properties": {
+        "type_": {
+          "const": "tour",
+          "default": "tour",
+          "title": "Camera",
+          "type": "string"
+        },
+        "subjects": {
+          "default": null,
+          "description": "Subjects to visit, in this order (their value in any column, e.g. names). Leave blank for every subject, in name order.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Subjects",
+          "type": "array"
+        },
+        "range": {
+          "default": 100.0,
+          "description": "Camera distance from the subject in metres. Around 100 m shows a 3D animal at its real size; raise it to see more of the land around it.",
+          "exclusiveMinimum": 0,
+          "title": "Range (m)",
+          "type": "number"
+        },
+        "tilt": {
+          "default": 60.0,
+          "description": "Tilt in degrees (0 = straight down).",
+          "maximum": 80,
+          "minimum": 0,
+          "title": "Tilt",
+          "type": "number"
+        },
+        "heading": {
+          "default": null,
+          "description": "Compass heading in degrees. Leave blank to face each subject's direction of travel.",
+          "ge": -360,
+          "le": 360,
+          "title": "Heading",
+          "type": "number"
+        },
+        "fov": {
+          "default": null,
+          "description": "Vertical lens angle: wider is a wide-angle look, narrower a telephoto one. Leave blank for the map's (about 37\u00b0).",
+          "ecoscope:advanced": true,
+          "ge": 5,
+          "le": 80,
+          "title": "Field of view (\u00b0)",
+          "type": "number"
+        },
+        "name_cards": {
+          "default": true,
+          "description": "Show each subject's name for a few seconds as the camera reaches it.",
+          "title": "Name Cards",
+          "type": "boolean"
+        },
+        "transition_frac": {
+          "default": 0.2,
+          "description": "Share of each subject's turn spent flying over from the previous one.",
+          "maximum": 0.9,
+          "minimum": 0,
+          "title": "Fly between",
+          "type": "number"
+        },
+        "lead_room": {
+          "default": 0.0,
+          "description": "Space left ahead of moving subjects, as a share of the view: the camera looks a little ahead, so they sit behind the centre with room to move into. 0 = centred.",
+          "maximum": 0.5,
+          "minimum": 0,
+          "title": "Lead room",
+          "type": "number"
+        },
+        "speed_zoom": {
+          "default": 0.0,
+          "description": "Zoom in (up to a level) while subjects rest or move slowly, and pull back while they travel fast. 0 = off, 1 = strongest.",
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Zoom with the action",
+          "type": "number"
+        },
+        "keep_in_view": {
+          "default": true,
+          "description": "Raise the camera when a ridge would hide what it follows, easing back down after it.",
+          "title": "Keep in view over hills",
+          "type": "boolean"
+        },
+        "follow_smoothing": {
+          "default": 0.3,
+          "description": "How closely the camera keeps to the subject's every move: low = smooths over its zigzags (up to a second of video either side), 1 = locked on.",
+          "ecoscope:advanced": true,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Follow Smoothing",
+          "type": "number"
+        },
+        "turn_smoothing": {
+          "default": 0.15,
+          "description": "How quickly the camera turns to stay behind the subject: low = slow, sweeping turns (up to two seconds of video), 1 = turns at once.",
+          "ecoscope:advanced": true,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Turn Smoothing",
+          "type": "number"
+        }
+      },
+      "title": "Subject tour",
+      "type": "object"
     }
   },
   "uiSchema": {
@@ -348,13 +1514,46 @@
         "timezone"
       ]
     },
+    "ee_raster_series": {
+      "ui:order": [
+        "dataset",
+        "tree_cover_threshold"
+      ]
+    },
+    "terrain_layer": {
+      "ui:order": [
+        "texture",
+        "labels"
+      ]
+    },
+    "animation_view_state": {
+      "ui:order": [
+        "pitch",
+        "bearing"
+      ]
+    },
+    "animation_controls": {
+      "ui:order": [
+        "time_position",
+        "position",
+        "show_camera"
+      ]
+    },
     "ui:order": [
       "workflow_details",
       "er_connection",
+      "gee_connection",
       "time_range",
       "rest_target",
       "base_maps",
-      "features_by_type"
+      "features_by_type",
+      "ee_raster_series",
+      "terrain_exaggeration",
+      "terrain_layer",
+      "animation_view_state",
+      "animation_controls",
+      "animation_timeline",
+      "video_camera"
     ]
   },
   "additionalProperties": false

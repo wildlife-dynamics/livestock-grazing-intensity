@@ -150,23 +150,27 @@ run_single_test_case() {
     fi
 
     # Mock IO: the two EarthRanger tasks (the movement and cattle count reports, the grazing blocks
-    # and zones) return the synthetic fixtures in dev/mock-io (built by
-    # dev/fixtures/build_mock_fixtures.py) instead of calling EarthRanger. Each entry is
-    # <task module>.<task name>. First clear the previous case's: the defaults and any per-case overrides.
+    # and zones) and the Earth Engine one (the vegetation imagery) return the synthetic fixtures in
+    # dev/mock-io (built by dev/fixtures/build_mock_fixtures.py) instead of calling EarthRanger or
+    # Earth Engine. Each entry is <task module>.<task name>; its file is
+    # dev/mock-io/<task-name>.example-return.<parquet|json>. First clear the previous case's: the
+    # defaults and any per-case overrides.
     for var in "${mock_override_vars[@]}"; do unset "$var"; done
     mock_override_vars=()
     mock_tasks=(
         ecoscope.platform.tasks.io.get_events
         ecoscope_workflows_ext_distance_sample_counts.tasks.io.get_features_by_type
+        ecoscope_workflows_ext_custom.tasks.animate.create_ee_raster_series
     )
     for t in "${mock_tasks[@]}"; do
         unset "WT_TASK_MOCK_IO__$(echo "$t" | tr '.' '_' | tr '[:lower:]' '[:upper:]')"
     done
     if [ "$use_mock_io" = "true" ]; then
         for t in "${mock_tasks[@]}"; do
-            mock_file="${repo_root}/dev/mock-io/$(echo "${t##*.}" | tr '_' '-').example-return.parquet"
+            mock_stem="${repo_root}/dev/mock-io/$(echo "${t##*.}" | tr '_' '-').example-return"
+            mock_file=$(ls "$mock_stem".parquet "$mock_stem".json 2> /dev/null | head -n 1)
             if [ ! -f "$mock_file" ]; then
-                echo "✗ $test_case — mock data missing: $mock_file (rebuild it with dev/fixtures/build_mock_fixtures.py)"
+                echo "✗ $test_case — mock data missing: $mock_stem.* (rebuild it with dev/fixtures/build_mock_fixtures.py)"
                 return 1
             fi
             command -v cygpath > /dev/null 2>&1 && mock_file=$(cygpath -m "$mock_file")

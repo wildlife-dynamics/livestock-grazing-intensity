@@ -14,7 +14,7 @@ requirements:
   channel: conda-forge
 
 - name: ecoscope-workflows-ext-distance-sample-counts
-  version: "1.2.5.*"
+  version: "1.2.6.*"
   channel: https://repo.prefix.dev/ecoscope-workflows-custom/
 task-instance-defaults:
   skipif:
@@ -22,14 +22,75 @@ task-instance-defaults:
     - any_is_empty_df
     - any_dependency_skipped
 rjsf-overrides:
+  properties:
+    # Vegetation over Time map: the imagery over the grazing zones. Presets only, as Animate Landscape
+    # Dynamics offers them; "Vegetation (NDVI, MODIS 16-day)" by default.
+    Vegetation Imagery.properties.ee_raster_series:
+      type: object
+      title: Earth Engine Imagery
+      description: Choose what the imagery over the grazing zones shows.
+      properties:
+        dataset:
+          type: string
+          title: Dataset
+          description: >-
+            What the imagery shows. Each dataset has its own period (16 days, a month or a year); over a
+            long time range the period is lengthened so the map holds at most 120 images.
+          default: Vegetation (NDVI, MODIS 16-day)
+          enum:
+          - Vegetation (NDVI, MODIS 16-day)
+          - Vegetation (EVI, MODIS 16-day)
+          - Burn ratio (NBR, MODIS daily)
+          - Burn severity (dNBR, MODIS daily)
+          - Rainfall (CHIRPS daily)
+          - Soil temperature (ERA5-Land, 0-7 cm)
+          - Land surface temperature (MODIS 8-day)
+    Animated Map.properties.terrain_exaggeration.description: >-
+      How strongly hills and valleys are raised on the 3D terrain. Increase it to make relief easier
+      to see in flat country.
+    Animated Map.properties.terrain_layer.description: Choose the basemap draped over the 3D terrain, under the imagery.
+    Animated Map.properties.terrain_layer.properties.texture.title: Basemap
+    Animated Map.properties.terrain_layer.properties.texture.description: Map imagery draped over the terrain on both animated maps.
+    Animated Map.properties.terrain_layer.properties.texture.default: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+    Animated Map.properties.terrain_layer.properties.texture.oneOf:
+    - const: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+      title: Satellite
+    - const: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}"
+      title: Terrain
+    - const: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}"
+      title: Roadmap
+    - const: "https://server.arcgisonline.com/arcgis/rest/services/Elevation/World_Hillshade/MapServer/tile/{z}/{y}/{x}"
+      title: USGS Hillshade
+    Animated Map.properties.animation_view_state.properties.pitch.description: >-
+      Tilt of the map in degrees. 0 looks straight down; higher values tilt the view towards the
+      horizon for a 3D look at the terrain.
+    Animated Map.properties.animation_view_state.properties.pitch.default: 45
+    Animated Map.properties.animation_view_state.properties.bearing.description: >-
+      Rotation of the map in degrees clockwise from north. 0 keeps north at the top.
+    Animated Map.properties.animation_controls.description: Choose which playback controls appear on the map, such as play/pause, the time slider and speed buttons.
+    Animated Map.properties.animation_timeline.description: Set how long the animation takes to play from the first day to the last.
+    Animated Map.properties.video_camera.description: >-
+      How the camera moves while the animations play; both maps follow it. Design one in a map's
+      Camera panel, then paste its settings here and re-run.
+    Animated Map.properties.video_camera.properties.camera_settings.anyOf:
+    - $ref: "#/$defs/CameraFromSettings"
+    Animated Map.properties.video_camera.properties.camera_settings.default:
+      type_: settings
+      settings: '{"type_": "fixed"}'
+    Animated Map.properties.video_camera.properties.camera_settings.description: >-
+      Camera designed in the map's Camera panel: paste the copied settings, or give the path of the
+      downloaded settings file, then re-run. The default is a fixed view of all the blocks.
   uiSchema:
     ui:order:
     - workflow_details
     - er_connection
+    - gee_connection
     - time_range
     - features_by_type
     - rest_target
     - base_maps
+    - Vegetation Imagery
+    - Animated Map
 workflow:
 
 - name: Workflow Details
@@ -39,6 +100,10 @@ workflow:
 - name: Data Source
   id: er_connection
   task: set_er_connection
+
+- name: Earth Engine Connection
+  id: gee_connection
+  task: set_gee_connection
 
 - name: Time Range
   id: time_range
@@ -1080,6 +1145,238 @@ workflow:
   partial:
     widgets: ${{ workflow.check_table_widget.return }}
 
+- name: 'Grazing over Time: Grazing Days'
+  id: grazing_days
+  task: build_grazing_days
+  partial:
+    events_df: ${{ workflow.livestock_block_movements.return }}
+    cattle_df: ${{ workflow.cattle_count_renamed.return }}
+    block_areas_ha: ${{ workflow.grazing_block_areas.return }}
+    time_range: ${{ workflow.time_range.return }}
+
+- name: 'Grazing over Time: Colour by Stocking Density'
+  id: grazing_days_styled
+  task: style_grazing_days_for_map
+  partial:
+    days: ${{ workflow.grazing_days.return }}
+
+- name: 'Grazing over Time: Grazed Block Layer'
+  id: grazing_days_layer
+  task: create_geojson_layer
+  partial:
+    geodataframe: ${{ workflow.grazing_days_styled.return }}
+    data_url: null
+    tooltip_columns:
+    - Grazing Zone
+    - Grazing block
+    - Date
+    - Cattle
+    - Stocking density (cattle/ha)
+    layer_style:
+      filled: true
+      stroked: true
+      get_fill_color: density_colour
+      get_line_color:
+      - 255
+      - 255
+      - 255
+      get_line_width: 2
+      opacity: 0.85
+    legend:
+      title: Herd on the block (stocking density)
+      label_column: density_class
+      color_column: density_colour
+
+- name: 'Grazing over Time: One Day at a Time'
+  id: grazing_days_window
+  task: create_time_window_animation
+  partial:
+    time_column: day
+    window: 86400
+    fade: 0
+
+- name: 'Grazing over Time: Animate Grazed Blocks'
+  id: grazing_days_animated
+  task: animate_layer
+  partial:
+    layer: ${{ workflow.grazing_days_layer.return }}
+    animation: ${{ workflow.grazing_days_window.return }}
+
+- title: Vegetation Imagery
+  type: task-group
+  description: >-
+    Choose the Google Earth Engine imagery played over the grazing zones on the Vegetation over
+    Time map, one image per period.
+  tasks:
+  - name: Earth Engine Imagery
+    id: ee_raster_series
+    task: create_ee_raster_series
+    partial:
+      client: ${{ workflow.gee_connection.return }}
+      roi: ${{ workflow.features_by_type.return }}
+      time_range: ${{ workflow.time_range.return }}
+      image_size: 768
+      value_range:
+      - null
+      - null
+      mask_water: true
+      opacity: 0.8
+      cross_fade: 0.3
+
+- title: Animated Map
+  type: task-group
+  description: Set how the Vegetation over Time and Grazing over Time maps look and play.
+  tasks:
+  - name: Terrain Exaggeration
+    id: terrain_exaggeration
+    task: create_elevation_decoder
+    partial:
+      r_scaler: 256
+      g_scaler: 1.0
+      b_scaler: 0.00390625
+      offset: -32768.0
+
+  - name: Basemap
+    id: terrain_layer
+    task: create_terrain_layer
+    partial:
+      min_zoom: 0
+      max_zoom: 18
+      wireframe: false
+      elevation_data: https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png
+      elevation_decoder: ${{ workflow.terrain_exaggeration.return }}
+      imagery_max_zoom: 18
+      imagery_look: natural
+      vignette: 0.25
+      mesh_max_error: 2
+
+  - name: View Angle
+    id: animation_view_state
+    task: view_state_from_gdf_pydeck
+    partial:
+      max_zoom: 18
+      gdf: ${{ workflow.features_by_type.return }}
+
+  - name: Playback Control
+    id: animation_controls
+    task: create_playback_controls
+    partial:
+      visible: true
+      show_play: true
+      show_restart: true
+      show_scrubber: true
+      show_time: true
+      time_format: date
+      show_speed: true
+      show_clock: true
+      show_hint: false
+      preview_camera: true
+      show_map_controls: true
+      speeds:
+      - 0.5
+      - 1
+      - 2
+      - 4
+
+  - name: Playback Length & Smoothness
+    id: animation_timeline
+    task: create_timeline_animation
+    partial:
+      controls: ${{ workflow.animation_controls.return }}
+      fps_limit: 60
+
+  - name: Camera
+    id: video_camera
+    task: set_video_camera
+
+- name: 'Vegetation over Time: Draw'
+  id: vegetation_animation
+  task: draw_animated_map
+  partial:
+    camera: ${{ workflow.video_camera.return }}
+    fit_view: true
+    geo_layers:
+    - ${{ workflow.boundaries_layer.return }}
+    tile_layers:
+    - ${{ workflow.terrain_layer.return }}
+    - ${{ workflow.ee_raster_series.return }}
+    static: false
+    max_zoom: 18
+    title: null
+    legend_style:
+      placement: bottom-right
+    view_state: ${{ workflow.animation_view_state.return }}
+    widget_id: null
+    timeline: ${{ workflow.animation_timeline.return }}
+
+- name: 'Vegetation over Time: Save'
+  id: vegetation_animation_html
+  task: persist_text
+  partial:
+    root_path: ${{ env.ECOSCOPE_WORKFLOWS_RESULTS }}
+    text: ${{ workflow.vegetation_animation.return }}
+    filename: vegetation_over_time.html
+
+- name: 'Vegetation over Time: Widget'
+  id: vegetation_animation_widget
+  task: create_map_widget_single_view
+  skipif:
+    conditions:
+    - never
+  partial:
+    title: Vegetation over Time
+    data: ${{ workflow.vegetation_animation_html.return }}
+
+- name: 'Vegetation over Time: Map File'
+  id: vegetation_animation_files
+  task: create_files_single_view
+  partial:
+    files: ${{ workflow.vegetation_animation_html.return }}
+
+- name: 'Grazing over Time: Draw'
+  id: grazing_animation
+  task: draw_animated_map
+  partial:
+    camera: ${{ workflow.video_camera.return }}
+    fit_view: true
+    geo_layers:
+    - ${{ workflow.boundaries_layer.return }}
+    - ${{ workflow.grazing_days_animated.return }}
+    tile_layers:
+    - ${{ workflow.terrain_layer.return }}
+    static: false
+    max_zoom: 18
+    title: null
+    legend_style:
+      placement: bottom-right
+    view_state: ${{ workflow.animation_view_state.return }}
+    widget_id: null
+    timeline: ${{ workflow.animation_timeline.return }}
+
+- name: 'Grazing over Time: Save'
+  id: grazing_animation_html
+  task: persist_text
+  partial:
+    root_path: ${{ env.ECOSCOPE_WORKFLOWS_RESULTS }}
+    text: ${{ workflow.grazing_animation.return }}
+    filename: grazing_over_time.html
+
+- name: 'Grazing over Time: Widget'
+  id: grazing_animation_widget
+  task: create_map_widget_single_view
+  skipif:
+    conditions:
+    - never
+  partial:
+    title: Grazing over Time
+    data: ${{ workflow.grazing_animation_html.return }}
+
+- name: 'Grazing over Time: Map File'
+  id: grazing_animation_files
+  task: create_files_single_view
+  partial:
+    files: ${{ workflow.grazing_animation_html.return }}
+
 - name: Gather Dashboard
   id: dashboard
   task: gather_dashboard
@@ -1102,3 +1399,8 @@ workflow:
     - ${{ workflow.load_heatmap_views.return }}
     - ${{ workflow.blocks_table_views.return }}
     - ${{ workflow.check_table_views.return }}
+    - ${{ workflow.vegetation_animation_widget.return }}
+    - ${{ workflow.grazing_animation_widget.return }}
+    files:
+    - ${{ workflow.vegetation_animation_files.return }}
+    - ${{ workflow.grazing_animation_files.return }}
