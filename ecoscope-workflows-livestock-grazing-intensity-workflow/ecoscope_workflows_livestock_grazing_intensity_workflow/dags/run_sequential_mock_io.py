@@ -37,6 +37,11 @@ get_events = create_func_magicmock(  # 🧪
     anchor="ecoscope.platform.tasks.io",  # 🧪
     func_name="get_events",  # 🧪
 )  # 🧪
+
+get_features_by_type = create_func_magicmock(  # 🧪
+    anchor="ecoscope_workflows_ext_distance_sample_counts.tasks.io",  # 🧪
+    func_name="get_features_by_type",  # 🧪
+)  # 🧪
 from ecoscope.platform.tasks.groupby import groupbykey as groupbykey
 from ecoscope.platform.tasks.groupby import split_groups as split_groups
 from ecoscope.platform.tasks.io import persist_df as persist_df
@@ -69,6 +74,19 @@ from ecoscope.platform.tasks.transformation import map_columns as map_columns
 from ecoscope.platform.tasks.transformation import (
     normalize_json_column as normalize_json_column,
 )
+from ecoscope_workflows_ext_custom.tasks.results import (
+    combine_map_layers_pydeck as combine_map_layers_pydeck,
+)
+from ecoscope_workflows_ext_custom.tasks.results import (
+    view_state_from_gdf_pydeck as view_state_from_gdf_pydeck,
+)
+from ecoscope_workflows_ext_custom.tasks.spatial_ops import (
+    add_area_columns as add_area_columns,
+)
+from ecoscope_workflows_ext_custom.tasks.spatial_ops import envelope_gdf as envelope_gdf
+from ecoscope_workflows_ext_custom.tasks.spatial_ops import (
+    estimate_utm_crs as estimate_utm_crs,
+)
 from ecoscope_workflows_ext_distance_sample_counts.tasks.results import (
     draw_grazing_card as draw_grazing_card,
 )
@@ -88,16 +106,10 @@ from ecoscope_workflows_ext_distance_sample_counts.tasks.results import (
     style_grazing_blocks_for_map as style_grazing_blocks_for_map,
 )
 from ecoscope_workflows_ext_distance_sample_counts.tasks.transformation import (
-    add_area_columns as add_area_columns,
-)
-from ecoscope_workflows_ext_distance_sample_counts.tasks.transformation import (
     build_grazing_data_check as build_grazing_data_check,
 )
 from ecoscope_workflows_ext_distance_sample_counts.tasks.transformation import (
     build_grazing_metrics as build_grazing_metrics,
-)
-from ecoscope_workflows_ext_distance_sample_counts.tasks.transformation import (
-    estimate_utm_crs as estimate_utm_crs,
 )
 from ecoscope_workflows_ext_distance_sample_counts.tasks.transformation import (
     merge_block_movements as merge_block_movements,
@@ -107,18 +119,6 @@ from ecoscope_workflows_ext_distance_sample_counts.tasks.transformation import (
 )
 from ecoscope_workflows_ext_distance_sample_counts.tasks.transformation import (
     summarize_grazing_by_month as summarize_grazing_by_month,
-)
-from ecoscope_workflows_ext_mep.tasks.io import (
-    get_features_by_type as get_features_by_type,
-)
-from ecoscope_workflows_ext_ste.tasks.spatial_operations import (
-    combine_deckgl_map_layers as combine_deckgl_map_layers,
-)
-from ecoscope_workflows_ext_ste.tasks.spatial_operations import (
-    compute_view_state_from_gdf as compute_view_state_from_gdf,
-)
-from ecoscope_workflows_ext_ste.tasks.spatial_operations import (
-    envelope_gdf as envelope_gdf,
 )
 
 
@@ -320,7 +320,7 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
 
     features_by_type = (
         task(get_features_by_type)
-        .validate()
+        # 🧪 validation omitted for mocked IO task (returns pre-loaded example data)
         .set_task_instance_id("features_by_type")
         .handle_errors()
         .with_tracing()
@@ -718,6 +718,8 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
             df=stays,
             filename="grazing_stays",
             filetype="csv",
+            columns=None,
+            sanitize=False,
             **(params.get("stays_csv") or {}),
         )
         .call()
@@ -1293,7 +1295,7 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
     )
 
     map_view = (
-        task(compute_view_state_from_gdf)
+        task(view_state_from_gdf_pydeck)
         .validate()
         .set_task_instance_id("map_view")
         .handle_errors()
@@ -1355,7 +1357,7 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
     )
 
     load_map_layers = (
-        task(combine_deckgl_map_layers)
+        task(combine_map_layers_pydeck)
         .validate()
         .set_task_instance_id("load_map_layers")
         .handle_errors()
@@ -1518,7 +1520,7 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
     )
 
     rest_map_layers = (
-        task(combine_deckgl_map_layers)
+        task(combine_map_layers_pydeck)
         .validate()
         .set_task_instance_id("rest_map_layers")
         .handle_errors()

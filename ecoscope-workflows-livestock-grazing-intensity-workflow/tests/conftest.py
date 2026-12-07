@@ -45,6 +45,7 @@ RESULTS_ENV_VAR = "ECOSCOPE_WORKFLOWS_RESULTS"
 IO_TASKS_IMPORTABLE_REFERENCES = [
     "ecoscope.platform.tasks.io.get_events",
     "ecoscope.platform.tasks.io.get_events",
+    "ecoscope_workflows_ext_distance_sample_counts.tasks.io.get_features_by_type",
 ]
 
 yaml = ruamel.yaml.YAML(typ="safe")
