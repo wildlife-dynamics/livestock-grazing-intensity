@@ -6,7 +6,7 @@ requirements:
   channel: https://repo.prefix.dev/ecoscope-workflows/
 
 - name: ecoscope-workflows-ext-custom
-  version: ==0.2.9
+  version: ==0.3.7
   channel: https://repo.prefix.dev/ecoscope-workflows-custom/
 
 - name: pydeck
@@ -14,7 +14,7 @@ requirements:
   channel: conda-forge
 
 - name: ecoscope-workflows-ext-distance-sample-counts
-  version: "1.2.6.*"
+  version: "1.2.7.*"
   channel: https://repo.prefix.dev/ecoscope-workflows-custom/
 task-instance-defaults:
   skipif:
@@ -23,12 +23,12 @@ task-instance-defaults:
     - any_dependency_skipped
 rjsf-overrides:
   properties:
-    # Vegetation over Time map: the imagery over the grazing zones. Presets only, as Animate Landscape
+    # Livestock and Vegetation over Time map: the imagery under the herds. Presets only, as Animate Landscape
     # Dynamics offers them; "Vegetation (NDVI, MODIS 16-day)" by default.
     Vegetation Imagery.properties.ee_raster_series:
       type: object
       title: Earth Engine Imagery
-      description: Choose what the imagery over the grazing zones shows.
+      description: Choose what the imagery under the herds shows.
       properties:
         dataset:
           type: string
@@ -45,7 +45,7 @@ rjsf-overrides:
           - Rainfall (CHIRPS daily)
           - Soil temperature (ERA5-Land, 0-7 cm)
           - Land surface temperature (MODIS 8-day)
-    Animated Map.properties.animation_timeline.description: Set how long the Vegetation over Time map takes to play from the first image to the last.
+    Animated Map.properties.animation_timeline.description: Set how long the Livestock and Vegetation over Time map takes to play from the first day to the last.
   uiSchema:
     ui:order:
     - workflow_details
@@ -77,6 +77,16 @@ workflow:
   partial:
     time_format: '%d %b %Y %H:%M:%S'
 
+# The reports are loaded from a year before the time range, so they say where each herd was when the
+# range starts, how many cattle it had and how long each block had rested. Only days inside the time
+# range are counted.
+- name: Time Range for Loading Reports
+  id: report_time_range
+  task: extend_time_range_back
+  partial:
+    time_range: ${{ workflow.time_range.return }}
+    days: 365
+
 - name: Rest Target
   id: rest_target
   task: set_rest_target
@@ -97,7 +107,7 @@ workflow:
   task: get_events
   partial:
     client: ${{ workflow.er_connection.return }}
-    time_range: ${{ workflow.time_range.return }}
+    time_range: ${{ workflow.report_time_range.return }}
     include_details: true
     event_columns:
     - id
@@ -126,7 +136,7 @@ workflow:
   task: get_events
   partial:
     client: ${{ workflow.er_connection.return }}
-    time_range: ${{ workflow.time_range.return }}
+    time_range: ${{ workflow.report_time_range.return }}
     include_details: true
     event_columns:
     - id
@@ -307,6 +317,7 @@ workflow:
     events_df: ${{ workflow.livestock_block_movements.return }}
     cattle_df: ${{ workflow.cattle_count_renamed.return }}
     block_areas_ha: ${{ workflow.grazing_block_areas.return }}
+    time_range: ${{ workflow.time_range.return }}
 
 - name: Save Stays as CSV
   id: stays_csv
@@ -663,6 +674,7 @@ workflow:
     - Grazing load (cattle-days/ha)
     - Shortest rest (days)
     - Days since last grazed
+    - Days to rest target
     - Cattle now
     - Rest status
     layer_style:
@@ -769,6 +781,7 @@ workflow:
     - Grazing load (cattle-days/ha)
     - Shortest rest (days)
     - Days since last grazed
+    - Days to rest target
     - Cattle now
     - Rest status
     layer_style:
@@ -1032,6 +1045,7 @@ workflow:
     - Rest check
     - Rest status
     - Days since last grazed
+    - Days to rest target
     - Cattle now
     - Last grazed
     table_config:
@@ -1118,11 +1132,112 @@ workflow:
   partial:
     widgets: ${{ workflow.check_table_widget.return }}
 
+# The herds on the Livestock and Vegetation over Time map: the blocks a herd is in light up day by day,
+# coloured by cattle per hectare. A time range of more than 180 days is played in steps of several days.
+- name: 'Livestock over Time: Grazing Days'
+  id: grazing_days
+  task: build_grazing_days
+  partial:
+    events_df: ${{ workflow.livestock_block_movements.return }}
+    cattle_df: ${{ workflow.cattle_count_renamed.return }}
+    block_areas_ha: ${{ workflow.grazing_block_areas.return }}
+    time_range: ${{ workflow.time_range.return }}
+    max_steps: 180
+    simplify_m: 5
+
+- name: 'Livestock over Time: Colour by Stocking Density'
+  id: grazing_days_styled
+  task: style_grazing_days_for_map
+  partial:
+    days: ${{ workflow.grazing_days.return }}
+
+- name: Split Grazing Days by Zone
+  id: grazing_day_groups
+  task: split_groups
+  partial:
+    df: ${{ workflow.grazing_days_styled.return }}
+    groupers: ${{ workflow.groupers.return }}
+
+- name: 'Livestock over Time: Herd Layer'
+  id: grazing_days_layer
+  task: create_geojson_layer
+  mapvalues:
+    argnames:
+    - geodataframe
+    argvalues: ${{ workflow.grazing_day_groups.return }}
+  partial:
+    data_url: null
+    tooltip_columns:
+    - Grazing block
+    - Date
+    - Cattle
+    - Stocking density (cattle/ha)
+    - Days grazed
+    layer_style:
+      filled: true
+      stroked: true
+      get_fill_color: density_colour
+      get_line_color:
+      - 255
+      - 255
+      - 255
+      get_line_width: 3
+      opacity: 0.7
+    legend:
+      title: Herd on the block (cattle per ha)
+      label_column: density_class
+      color_column: density_colour
+
+- name: 'Livestock over Time: Show Each Step in Turn'
+  id: grazing_days_window
+  task: create_grazing_days_animation
+  partial:
+    days: ${{ workflow.grazing_days.return }}
+
+- name: 'Livestock over Time: Animate Herd Layer'
+  id: grazing_days_animated
+  task: animate_layer
+  mapvalues:
+    argnames:
+    - layer
+    argvalues: ${{ workflow.grazing_days_layer.return }}
+  partial:
+    animation: ${{ workflow.grazing_days_window.return }}
+
+- name: 'Livestock over Time: Block and Zone Outlines'
+  id: animation_outlines
+  task: create_geojson_layer
+  partial:
+    geodataframe: ${{ workflow.grazing_features.return }}
+    data_url: null
+    tooltip_columns:
+    - name
+    layer_style:
+      filled: false
+      stroked: true
+      get_line_color:
+      - 40
+      - 40
+      - 40
+      get_line_width: 1
+      opacity: 0.6
+    legend: null
+
+- name: 'Livestock over Time: Add Outlines'
+  id: animation_geo_layers
+  task: combine_map_layers_pydeck
+  mapvalues:
+    argnames:
+    - grouped_layers
+    argvalues: ${{ workflow.grazing_days_animated.return }}
+  partial:
+    static_layers: ${{ workflow.animation_outlines.return }}
+
 - title: Vegetation Imagery
   type: task-group
   description: >-
-    Choose the Google Earth Engine imagery played over the grazing zones on the Vegetation over
-    Time map, one image per period.
+    Choose the Google Earth Engine imagery played under the herds on the Livestock and Vegetation
+    over Time map, one image per period.
   tasks:
   - name: Earth Engine Imagery
     id: ee_raster_series
@@ -1139,8 +1254,8 @@ workflow:
       opacity: 0.8
       cross_fade: 0.3
 
-# Fixed settings for the Vegetation over Time map: 3D terrain at natural relief under satellite imagery
-# with place names, a 45-degree view of all the zones, standard playback controls and a fixed camera.
+# Fixed settings for the Livestock and Vegetation over Time map: 3D terrain at natural relief under satellite imagery
+# with place names, a 45-degree view of the zone's blocks, standard playback controls and a fixed camera.
 - name: Terrain Exaggeration
   id: terrain_exaggeration
   task: create_elevation_decoder
@@ -1170,11 +1285,28 @@ workflow:
 - name: View Angle
   id: animation_view_state
   task: view_state_from_gdf_pydeck
+  mapvalues:
+    argnames:
+    - gdf
+    argvalues: ${{ workflow.block_groups.return }}
   partial:
     pitch: 45
     bearing: 0
     max_zoom: 18
-    gdf: ${{ workflow.grazing_features.return }}
+
+# The imagery is loaded once, over every zone. Each zone's map gets it cut to that zone's blocks, so the
+# map shows and frames only the zone, and every zone is on the same colour scale.
+- name: 'Livestock and Vegetation over Time: Cut Imagery to the Zone''s Blocks'
+  id: zone_imagery
+  task: clip_raster_series_to_area
+  mapvalues:
+    argnames:
+    - roi
+    argvalues: ${{ workflow.block_groups.return }}
+  partial:
+    raster: ${{ workflow.ee_raster_series.return }}
+    base_layers:
+    - ${{ workflow.terrain_layer.return }}
 
 - name: Playback Control
   id: animation_controls
@@ -1210,7 +1342,7 @@ workflow:
 
 - title: Animated Map
   type: task-group
-  description: Set how long the Vegetation over Time map takes to play.
+  description: Set how long the Livestock and Vegetation over Time map takes to play.
   tasks:
   - name: Playback Length & Smoothness
     id: animation_timeline
@@ -1219,49 +1351,88 @@ workflow:
       controls: ${{ workflow.animation_controls.return }}
       fps_limit: 60
 
-- name: 'Vegetation over Time: Draw'
+- name: 'Livestock and Vegetation over Time: Pair Layers with Zoom'
+  id: vegetation_animation_inputs
+  task: groupbykey
+  skipif:
+    conditions:
+    - any_dependency_skipped
+    - all_keyed_iterables_are_skips
+    unpack_depth: 1
+  partial:
+    iterables:
+    - ${{ workflow.zone_imagery.return }}
+    - ${{ workflow.animation_view_state.return }}
+    - ${{ workflow.animation_geo_layers.return }}
+
+- name: 'Livestock and Vegetation over Time: Draw'
   id: vegetation_animation
   task: draw_animated_map
+  mapvalues:
+    argnames:
+    - tile_layers
+    - view_state
+    - geo_layers
+    argvalues: ${{ workflow.vegetation_animation_inputs.return }}
   partial:
     camera: ${{ workflow.video_camera.return }}
     fit_view: true
-    geo_layers:
-    - ${{ workflow.boundaries_layer.return }}
-    tile_layers:
-    - ${{ workflow.terrain_layer.return }}
-    - ${{ workflow.ee_raster_series.return }}
     static: false
     max_zoom: 18
     title: null
     legend_style:
       placement: bottom-right
-    view_state: ${{ workflow.animation_view_state.return }}
     widget_id: null
     timeline: ${{ workflow.animation_timeline.return }}
 
-- name: 'Vegetation over Time: Save'
+- name: 'Livestock and Vegetation over Time: Save'
   id: vegetation_animation_html
   task: persist_text
+  mapvalues:
+    argnames:
+    - text
+    argvalues: ${{ workflow.vegetation_animation.return }}
   partial:
     root_path: ${{ env.ECOSCOPE_WORKFLOWS_RESULTS }}
-    text: ${{ workflow.vegetation_animation.return }}
-    filename: vegetation_over_time.html
+    filename_suffix: livestock_and_vegetation_over_time
 
-- name: 'Vegetation over Time: Widget'
+- name: 'Livestock and Vegetation over Time: Widget'
   id: vegetation_animation_widget
   task: create_map_widget_single_view
   skipif:
     conditions:
     - never
+  map:
+    argnames:
+    - view
+    - data
+    argvalues: ${{ workflow.vegetation_animation_html.return }}
   partial:
-    title: Vegetation over Time
-    data: ${{ workflow.vegetation_animation_html.return }}
+    title: Livestock and Vegetation over Time
 
-- name: 'Vegetation over Time: Map File'
-  id: vegetation_animation_files
-  task: create_files_single_view
+- name: 'Livestock and Vegetation over Time: Views'
+  id: vegetation_animation_views
+  task: merge_widget_views
   partial:
-    files: ${{ workflow.vegetation_animation_html.return }}
+    widgets: ${{ workflow.vegetation_animation_widget.return }}
+
+- name: 'Livestock and Vegetation over Time: Map File'
+  id: vegetation_animation_file_views
+  task: create_files_single_view
+  skipif:
+    conditions:
+    - never
+  map:
+    argnames:
+    - view
+    - files
+    argvalues: ${{ workflow.vegetation_animation_html.return }}
+
+- name: 'Livestock and Vegetation over Time: Map Files'
+  id: vegetation_animation_files
+  task: merge_file_views
+  partial:
+    files: ${{ workflow.vegetation_animation_file_views.return }}
 
 - name: Gather Dashboard
   id: dashboard
@@ -1285,6 +1456,6 @@ workflow:
     - ${{ workflow.load_heatmap_views.return }}
     - ${{ workflow.blocks_table_views.return }}
     - ${{ workflow.check_table_views.return }}
-    - ${{ workflow.vegetation_animation_widget.return }}
+    - ${{ workflow.vegetation_animation_views.return }}
     files:
     - ${{ workflow.vegetation_animation_files.return }}

@@ -307,13 +307,13 @@
     },
     "Vegetation Imagery": {
       "type": "object",
-      "description": "Choose the Google Earth Engine imagery played over the grazing zones on the Vegetation over Time map, one image per period.",
+      "description": "Choose the Google Earth Engine imagery played under the herds on the Livestock and Vegetation over Time map, one image per period.",
       "ecoscope:task_group": true,
       "properties": {
         "ee_raster_series": {
           "type": "object",
           "title": "Earth Engine Imagery",
-          "description": "Choose what the imagery over the grazing zones shows.",
+          "description": "Choose what the imagery under the herds shows.",
           "properties": {
             "dataset": {
               "type": "string",
@@ -336,7 +336,7 @@
     },
     "Animated Map": {
       "type": "object",
-      "description": "Set how long the Vegetation over Time map takes to play.",
+      "description": "Set how long the Livestock and Vegetation over Time map takes to play.",
       "ecoscope:task_group": true,
       "properties": {
         "animation_timeline": {
@@ -355,7 +355,7 @@
           "type": "object",
           "required": [],
           "title": "Playback Length & Smoothness",
-          "description": "Set how long the Vegetation over Time map takes to play from the first image to the last."
+          "description": "Set how long the Livestock and Vegetation over Time map takes to play from the first day to the last."
         }
       }
     }

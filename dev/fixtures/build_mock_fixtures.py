@@ -27,9 +27,11 @@ Three made-up zones in a made-up area (each a 3 x 2 grid of blocks of about 130 
 per zone, from mid-February to late June 2026:
 
 - North Zone (N1-N6): about 180 head, stays of 6-16 days, so most blocks rest close to the 60-day
-  target. One move is reported twice on the same day.
+  target. One move is reported twice on the same day, and one is split between two reports on the
+  same day, each taking part of the herd to a different block.
 - River Zone (R1-R6): about 260 head, stays of 4-9 days, so blocks come back into use too soon.
-  One move goes to R9, a block with no feature.
+  One move goes to R9, a block with no feature, and in one the herd keeps a block it is in and
+  takes up another.
 - South Zone (S1-S6): about 120 head, cut to about 90 at the start of May. One move reports a FROM
   block that isn't where the herd was.
 
@@ -182,11 +184,23 @@ def build_events(all_blocks: dict[str, dict]) -> tuple[gpd.GeoDataFrame, list[tu
             count += rng.randint(-12, 12)
             frm = list(current)
             moves += 1
+            if key == "river" and moves == 5:  # the herd keeps one of its blocks and takes up a rested one
+                to = [current[-1], first]
+            split = key == "north" and moves == 4  # part of the herd to one block, the rest to another
+            if split and len(to) == 1:
+                to.append(_neighbour(first, blocks))
             if key == "south" and moves == 9:  # a FROM that isn't where the herd was
                 frm = [b for b in blocks if b not in current and b not in to][:1]
             reported_to = ["R9"] if key == "river" and moves == 12 else to
             serial += 1
-            rows.append(_report(rng, serial, when, zone, key, frm, reported_to, count, blocks))
+            if split:
+                # Each report carries the head count of its part of the herd (counts on one day add up).
+                rows.append(_report(rng, serial, when, zone, key, frm, to[:1], count // 2, blocks))
+                serial += 1
+                later = when + timedelta(minutes=30)
+                rows.append(_report(rng, serial, later, zone, key, frm, to[1:], count - count // 2, blocks))
+            else:
+                rows.append(_report(rng, serial, when, zone, key, frm, reported_to, count, blocks))
             if key == "north" and moves == 7:  # the same move reported twice the same morning
                 serial += 1
                 rows.append(_report(rng, serial, when + timedelta(minutes=40), zone, key, frm, to, count, blocks))
