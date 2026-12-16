@@ -152,5 +152,16 @@
     "minW": 2,
     "minH": 3,
     "static": false
+  },
+  {
+    "i": "14",
+    "x": 0,
+    "y": 69,
+    "widget_id": 14,
+    "w": 10,
+    "h": 16,
+    "minW": 2,
+    "minH": 3,
+    "static": false
   }
 ]

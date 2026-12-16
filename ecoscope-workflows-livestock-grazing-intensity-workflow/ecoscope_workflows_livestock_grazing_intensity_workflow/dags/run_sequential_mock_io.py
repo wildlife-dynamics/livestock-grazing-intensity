@@ -21,6 +21,9 @@ from ecoscope.platform.tasks.skip import (
 )
 from ecoscope.platform.tasks.skip import any_is_empty_df as any_is_empty_df
 from ecoscope_workflows_ext_distance_sample_counts.tasks.transformation import (
+    extend_time_range_back as extend_time_range_back,
+)
+from ecoscope_workflows_ext_distance_sample_counts.tasks.transformation import (
     set_rest_target as set_rest_target,
 )
 from wt_contracts import validate as _validate
@@ -74,6 +77,7 @@ from ecoscope.platform.tasks.transformation import map_columns as map_columns
 from ecoscope.platform.tasks.transformation import (
     normalize_json_column as normalize_json_column,
 )
+from ecoscope_workflows_ext_custom.tasks.animate import animate_layer as animate_layer
 from ecoscope_workflows_ext_custom.tasks.results import (
     combine_map_layers_pydeck as combine_map_layers_pydeck,
 )
@@ -108,11 +112,20 @@ from ecoscope_workflows_ext_distance_sample_counts.tasks.results import (
 from ecoscope_workflows_ext_distance_sample_counts.tasks.results import (
     style_grazing_blocks_for_map as style_grazing_blocks_for_map,
 )
+from ecoscope_workflows_ext_distance_sample_counts.tasks.results import (
+    style_grazing_days_for_map as style_grazing_days_for_map,
+)
 from ecoscope_workflows_ext_distance_sample_counts.tasks.transformation import (
     build_grazing_data_check as build_grazing_data_check,
 )
 from ecoscope_workflows_ext_distance_sample_counts.tasks.transformation import (
+    build_grazing_days as build_grazing_days,
+)
+from ecoscope_workflows_ext_distance_sample_counts.tasks.transformation import (
     build_grazing_metrics as build_grazing_metrics,
+)
+from ecoscope_workflows_ext_distance_sample_counts.tasks.transformation import (
+    create_grazing_days_animation as create_grazing_days_animation,
 )
 from ecoscope_workflows_ext_distance_sample_counts.tasks.transformation import (
     merge_block_movements as merge_block_movements,
@@ -132,6 +145,7 @@ from ecoscope.platform.tasks.results import (
     create_files_single_view as create_files_single_view,
 )
 from ecoscope.platform.tasks.results import gather_dashboard as gather_dashboard
+from ecoscope.platform.tasks.results import merge_file_views as merge_file_views
 from ecoscope_workflows_ext_custom.tasks.animate import (
     create_elevation_decoder as create_elevation_decoder,
 )
@@ -149,6 +163,9 @@ from ecoscope_workflows_ext_custom.tasks.animate import (
 )
 from ecoscope_workflows_ext_custom.tasks.animate import (
     set_video_camera as set_video_camera,
+)
+from ecoscope_workflows_ext_distance_sample_counts.tasks.results import (
+    clip_raster_series_to_area as clip_raster_series_to_area,
 )
 
 
@@ -226,6 +243,25 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
         .call()
     )
 
+    report_time_range = (
+        task(extend_time_range_back)
+        .validate()
+        .set_task_instance_id("report_time_range")
+        .handle_errors()
+        .with_tracing()
+        .skipif(
+            conditions=[
+                any_is_empty_df,
+                any_dependency_skipped,
+            ],
+            unpack_depth=1,
+        )
+        .partial(
+            time_range=time_range, days=365, **(params.get("report_time_range") or {})
+        )
+        .call()
+    )
+
     rest_target = (
         task(set_rest_target)
         .validate()
@@ -294,7 +330,7 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
         )
         .partial(
             client=er_connection,
-            time_range=time_range,
+            time_range=report_time_range,
             include_details=True,
             event_columns=[
                 "id",
@@ -337,7 +373,7 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
         )
         .partial(
             client=er_connection,
-            time_range=time_range,
+            time_range=report_time_range,
             include_details=True,
             event_columns=[
                 "id",
@@ -763,6 +799,7 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
             events_df=livestock_block_movements,
             cattle_df=cattle_count_renamed,
             block_areas_ha=grazing_block_areas,
+            time_range=time_range,
             **(params.get("data_check") or {}),
         )
         .call()
@@ -1403,6 +1440,7 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
                 "Grazing load (cattle-days/ha)",
                 "Shortest rest (days)",
                 "Days since last grazed",
+                "Days to rest target",
                 "Cattle now",
                 "Rest status",
             ],
@@ -1566,6 +1604,7 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
                 "Grazing load (cattle-days/ha)",
                 "Shortest rest (days)",
                 "Days since last grazed",
+                "Days to rest target",
                 "Cattle now",
                 "Rest status",
             ],
@@ -2026,6 +2065,7 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
                 "Rest check",
                 "Rest status",
                 "Days since last grazed",
+                "Days to rest target",
                 "Cattle now",
                 "Last grazed",
             ],
@@ -2174,6 +2214,195 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
         .call()
     )
 
+    grazing_days = (
+        task(build_grazing_days)
+        .validate()
+        .set_task_instance_id("grazing_days")
+        .handle_errors()
+        .with_tracing()
+        .skipif(
+            conditions=[
+                any_is_empty_df,
+                any_dependency_skipped,
+            ],
+            unpack_depth=1,
+        )
+        .partial(
+            events_df=livestock_block_movements,
+            cattle_df=cattle_count_renamed,
+            block_areas_ha=grazing_block_areas,
+            time_range=time_range,
+            max_steps=180,
+            simplify_m=5,
+            **(params.get("grazing_days") or {}),
+        )
+        .call()
+    )
+
+    grazing_days_styled = (
+        task(style_grazing_days_for_map)
+        .validate()
+        .set_task_instance_id("grazing_days_styled")
+        .handle_errors()
+        .with_tracing()
+        .skipif(
+            conditions=[
+                any_is_empty_df,
+                any_dependency_skipped,
+            ],
+            unpack_depth=1,
+        )
+        .partial(days=grazing_days, **(params.get("grazing_days_styled") or {}))
+        .call()
+    )
+
+    grazing_day_groups = (
+        task(split_groups)
+        .validate()
+        .set_task_instance_id("grazing_day_groups")
+        .handle_errors()
+        .with_tracing()
+        .skipif(
+            conditions=[
+                any_is_empty_df,
+                any_dependency_skipped,
+            ],
+            unpack_depth=1,
+        )
+        .partial(
+            df=grazing_days_styled,
+            groupers=groupers,
+            **(params.get("grazing_day_groups") or {}),
+        )
+        .call()
+    )
+
+    grazing_days_layer = (
+        task(create_geojson_layer)
+        .validate()
+        .set_task_instance_id("grazing_days_layer")
+        .handle_errors()
+        .with_tracing()
+        .skipif(
+            conditions=[
+                any_is_empty_df,
+                any_dependency_skipped,
+            ],
+            unpack_depth=1,
+        )
+        .partial(
+            data_url=None,
+            tooltip_columns=[
+                "Grazing block",
+                "Date",
+                "Cattle",
+                "Stocking density (cattle/ha)",
+                "Days grazed",
+            ],
+            layer_style={
+                "filled": True,
+                "stroked": True,
+                "get_fill_color": "density_colour",
+                "get_line_color": [255, 255, 255],
+                "get_line_width": 3,
+                "opacity": 0.7,
+            },
+            legend={
+                "title": "Herd on the block (cattle per ha)",
+                "label_column": "density_class",
+                "color_column": "density_colour",
+            },
+            **(params.get("grazing_days_layer") or {}),
+        )
+        .mapvalues(argnames=["geodataframe"], argvalues=grazing_day_groups)
+    )
+
+    grazing_days_window = (
+        task(create_grazing_days_animation)
+        .validate()
+        .set_task_instance_id("grazing_days_window")
+        .handle_errors()
+        .with_tracing()
+        .skipif(
+            conditions=[
+                any_is_empty_df,
+                any_dependency_skipped,
+            ],
+            unpack_depth=1,
+        )
+        .partial(days=grazing_days, **(params.get("grazing_days_window") or {}))
+        .call()
+    )
+
+    grazing_days_animated = (
+        task(animate_layer)
+        .validate()
+        .set_task_instance_id("grazing_days_animated")
+        .handle_errors()
+        .with_tracing()
+        .skipif(
+            conditions=[
+                any_is_empty_df,
+                any_dependency_skipped,
+            ],
+            unpack_depth=1,
+        )
+        .partial(
+            animation=grazing_days_window, **(params.get("grazing_days_animated") or {})
+        )
+        .mapvalues(argnames=["layer"], argvalues=grazing_days_layer)
+    )
+
+    animation_outlines = (
+        task(create_geojson_layer)
+        .validate()
+        .set_task_instance_id("animation_outlines")
+        .handle_errors()
+        .with_tracing()
+        .skipif(
+            conditions=[
+                any_is_empty_df,
+                any_dependency_skipped,
+            ],
+            unpack_depth=1,
+        )
+        .partial(
+            geodataframe=grazing_features,
+            data_url=None,
+            tooltip_columns=["name"],
+            layer_style={
+                "filled": False,
+                "stroked": True,
+                "get_line_color": [40, 40, 40],
+                "get_line_width": 1,
+                "opacity": 0.6,
+            },
+            legend=None,
+            **(params.get("animation_outlines") or {}),
+        )
+        .call()
+    )
+
+    animation_geo_layers = (
+        task(combine_map_layers_pydeck)
+        .validate()
+        .set_task_instance_id("animation_geo_layers")
+        .handle_errors()
+        .with_tracing()
+        .skipif(
+            conditions=[
+                any_is_empty_df,
+                any_dependency_skipped,
+            ],
+            unpack_depth=1,
+        )
+        .partial(
+            static_layers=animation_outlines,
+            **(params.get("animation_geo_layers") or {}),
+        )
+        .mapvalues(argnames=["grouped_layers"], argvalues=grazing_days_animated)
+    )
+
     ee_raster_series = (
         task(create_ee_raster_series)
         # 🧪 validation omitted for mocked IO task (returns pre-loaded example data)
@@ -2272,10 +2501,30 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
             pitch=45,
             bearing=0,
             max_zoom=18,
-            gdf=grazing_features,
             **(params.get("animation_view_state") or {}),
         )
-        .call()
+        .mapvalues(argnames=["gdf"], argvalues=block_groups)
+    )
+
+    zone_imagery = (
+        task(clip_raster_series_to_area)
+        .validate()
+        .set_task_instance_id("zone_imagery")
+        .handle_errors()
+        .with_tracing()
+        .skipif(
+            conditions=[
+                any_is_empty_df,
+                any_dependency_skipped,
+            ],
+            unpack_depth=1,
+        )
+        .partial(
+            raster=ee_raster_series,
+            base_layers=[terrain_layer],
+            **(params.get("zone_imagery") or {}),
+        )
+        .mapvalues(argnames=["roi"], argvalues=block_groups)
     )
 
     animation_controls = (
@@ -2353,6 +2602,26 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
         .call()
     )
 
+    vegetation_animation_inputs = (
+        task(groupbykey)
+        .validate()
+        .set_task_instance_id("vegetation_animation_inputs")
+        .handle_errors()
+        .with_tracing()
+        .skipif(
+            conditions=[
+                any_dependency_skipped,
+                all_keyed_iterables_are_skips,
+            ],
+            unpack_depth=1,
+        )
+        .partial(
+            iterables=[zone_imagery, animation_view_state, animation_geo_layers],
+            **(params.get("vegetation_animation_inputs") or {}),
+        )
+        .call()
+    )
+
     vegetation_animation = (
         task(draw_animated_map)
         .validate()
@@ -2369,18 +2638,18 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
         .partial(
             camera=video_camera,
             fit_view=True,
-            geo_layers=[boundaries_layer],
-            tile_layers=[terrain_layer, ee_raster_series],
             static=False,
             max_zoom=18,
             title=None,
             legend_style={"placement": "bottom-right"},
-            view_state=animation_view_state,
             widget_id=None,
             timeline=animation_timeline,
             **(params.get("vegetation_animation") or {}),
         )
-        .call()
+        .mapvalues(
+            argnames=["tile_layers", "view_state", "geo_layers"],
+            argvalues=vegetation_animation_inputs,
+        )
     )
 
     vegetation_animation_html = (
@@ -2398,11 +2667,10 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
         )
         .partial(
             root_path=os.environ["ECOSCOPE_WORKFLOWS_RESULTS"],
-            text=vegetation_animation,
-            filename="vegetation_over_time.html",
+            filename_suffix="livestock_and_vegetation_over_time",
             **(params.get("vegetation_animation_html") or {}),
         )
-        .call()
+        .mapvalues(argnames=["text"], argvalues=vegetation_animation)
     )
 
     vegetation_animation_widget = (
@@ -2418,15 +2686,50 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
             unpack_depth=1,
         )
         .partial(
-            title="Vegetation over Time",
-            data=vegetation_animation_html,
+            title="Livestock and Vegetation over Time",
             **(params.get("vegetation_animation_widget") or {}),
+        )
+        .map(argnames=["view", "data"], argvalues=vegetation_animation_html)
+    )
+
+    vegetation_animation_views = (
+        task(merge_widget_views)
+        .validate()
+        .set_task_instance_id("vegetation_animation_views")
+        .handle_errors()
+        .with_tracing()
+        .skipif(
+            conditions=[
+                any_is_empty_df,
+                any_dependency_skipped,
+            ],
+            unpack_depth=1,
+        )
+        .partial(
+            widgets=vegetation_animation_widget,
+            **(params.get("vegetation_animation_views") or {}),
         )
         .call()
     )
 
-    vegetation_animation_files = (
+    vegetation_animation_file_views = (
         task(create_files_single_view)
+        .validate()
+        .set_task_instance_id("vegetation_animation_file_views")
+        .handle_errors()
+        .with_tracing()
+        .skipif(
+            conditions=[
+                never,
+            ],
+            unpack_depth=1,
+        )
+        .partial(**(params.get("vegetation_animation_file_views") or {}))
+        .map(argnames=["view", "files"], argvalues=vegetation_animation_html)
+    )
+
+    vegetation_animation_files = (
+        task(merge_file_views)
         .validate()
         .set_task_instance_id("vegetation_animation_files")
         .handle_errors()
@@ -2439,7 +2742,7 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
             unpack_depth=1,
         )
         .partial(
-            files=vegetation_animation_html,
+            files=vegetation_animation_file_views,
             **(params.get("vegetation_animation_files") or {}),
         )
         .call()
@@ -2477,7 +2780,7 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
                 load_heatmap_views,
                 blocks_table_views,
                 check_table_views,
-                vegetation_animation_widget,
+                vegetation_animation_views,
             ],
             files=[vegetation_animation_files],
             **(params.get("dashboard") or {}),
