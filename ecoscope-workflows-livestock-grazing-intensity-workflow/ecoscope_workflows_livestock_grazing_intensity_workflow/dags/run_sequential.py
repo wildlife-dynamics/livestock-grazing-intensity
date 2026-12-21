@@ -503,6 +503,7 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
         )
         .partial(
             events_df=livestock_movement_cleaned,
+            zone_if_missing="Whole site",
             **(params.get("livestock_block_movements") or {}),
         )
         .call()
@@ -595,7 +596,7 @@ def main(params: dict[str, Any], validate_params_schema: bool = True):
             rename_columns={"communityzone": "Community/Zone", "count": "Count"},
             drop_columns=[],
             retain_columns=[],
-            raise_if_not_found=True,
+            raise_if_not_found=False,
             duplicate_strategy="suffix",
             **(params.get("cattle_count_renamed") or {}),
         )

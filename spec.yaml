@@ -14,7 +14,7 @@ requirements:
   channel: conda-forge
 
 - name: ecoscope-workflows-ext-distance-sample-counts
-  version: "1.2.7.*"
+  version: "1.2.8.*"
   channel: https://repo.prefix.dev/ecoscope-workflows-custom/
 task-instance-defaults:
   skipif:
@@ -206,6 +206,8 @@ workflow:
   task: merge_block_movements
   partial:
     events_df: ${{ workflow.livestock_movement_cleaned.return }}
+    # A site with no zone field on its reports has one herd: its zone on the dashboard.
+    zone_if_missing: Whole site
 
 - name: Convert Cattle Count Time to Date
   id: cattle_count_dated
@@ -244,7 +246,7 @@ workflow:
       count: Count
     drop_columns: []
     retain_columns: []
-    raise_if_not_found: true
+    raise_if_not_found: false
     duplicate_strategy: suffix
 
 - name: Estimate UTM Projection for Grazing Blocks
